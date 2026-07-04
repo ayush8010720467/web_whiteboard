@@ -124,6 +124,84 @@ body {
   background: var(--ui-border);
 }
 
+.style-panel {
+  position: absolute;
+  top: 64px;
+  left: 12px;
+  width: 208px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--ui-panel-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-shadow-panel);
+  z-index: 10;
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+}
+
+.style-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.style-label {
+  font-size: 11px;
+  color: var(--ui-text-muted);
+}
+
+.style-options {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  cursor: pointer;
+  padding: 0;
+}
+
+.swatch-transparent {
+  background: conic-gradient(#ddd 0 25%, #fff 0 50%, #ddd 0 75%, #fff 0) 0 0 / 10px 10px;
+}
+
+.swatch.is-active {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+.style-option {
+  min-width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text);
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.style-option:hover {
+  background: var(--ui-accent-soft);
+}
+
+.style-option.is-active {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  border-color: var(--ui-accent);
+}
+
 .zoom-controls {
   position: absolute;
   bottom: 12px;

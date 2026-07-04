@@ -99,7 +99,7 @@ test('drawn scene renders deterministically after reseeding (visual)', async ({ 
   await page.mouse.move(860, 420, { steps: 6 });
   await page.mouse.up();
   // Deselect so no selection chrome ends up in the snapshot.
-  await page.mouse.click(200, 650);
+  await page.mouse.click(820, 620);
 
   // Reseed everything to fixed values so the sketchy wobble is reproducible.
   await page.evaluate(() => {

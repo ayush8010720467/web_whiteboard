@@ -1,4 +1,5 @@
 import { DEFAULT_ELEMENT_STYLES, type Element } from '@whiteboard/schema';
+import { type Alignment, alignElements, distributeElements } from './geometry/align';
 import type { Bounds } from './geometry/bounds';
 import { History } from './history/History';
 import { InputManager } from './input/InputManager';
@@ -8,10 +9,29 @@ import { ShapeTool } from './input/tools/ShapeTool';
 import type { Tool, ToolContext } from './input/tools/Tool';
 import { Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
+import { expandToGroup, groupElements, ungroupElements } from './scene/groups';
 import { Scene } from './scene/Scene';
+import { bringForward, bringToFront, sendBackward, sendToBack } from './scene/zorder';
 import { SelectionManager } from './selection/SelectionManager';
 
 export type ToolId = 'select' | 'pan' | 'rectangle' | 'ellipse' | 'diamond';
+
+export type StyleProps = Pick<
+  Element,
+  | 'strokeColor'
+  | 'backgroundColor'
+  | 'fillStyle'
+  | 'strokeWidth'
+  | 'strokeStyle'
+  | 'sloppiness'
+  | 'edges'
+  | 'opacity'
+>;
+
+/** Per-property value across the selection; 'mixed' when values differ. */
+export type StyleSummary = { [K in keyof StyleProps]: StyleProps[K] | 'mixed' };
+
+export type ZOrderOp = 'toFront' | 'forward' | 'backward' | 'toBack';
 
 export interface EditorStateSnapshot {
   activeTool: ToolId;
@@ -21,6 +41,9 @@ export interface EditorStateSnapshot {
   selectedCount: number;
   canUndo: boolean;
   canRedo: boolean;
+  styles: StyleSummary;
+  canGroup: boolean;
+  canUngroup: boolean;
 }
 
 export interface EditorOptions {
@@ -131,6 +154,69 @@ export class Editor {
     this.invalidateState();
   }
 
+  /** Apply style props to the selection (batched) and remember them as sticky. */
+  applyStyle(patch: Partial<StyleProps>): void {
+    Object.assign(this.toolContext.stickyStyles, patch);
+    if (this.selection.size > 0) {
+      this.history.startBatch();
+      for (const id of this.selection.selectedIds) {
+        const el = this.scene.get(id);
+        if (el && !el.locked) this.scene.mutate(id, patch);
+      }
+      this.history.commitBatch();
+    }
+    this.invalidateState();
+  }
+
+  changeZOrder(op: ZOrderOp): void {
+    const ids = [...this.selection.selectedIds];
+    if (ids.length === 0) return;
+    this.history.startBatch();
+    if (op === 'toFront') bringToFront(this.scene, ids);
+    else if (op === 'forward') bringForward(this.scene, ids);
+    else if (op === 'backward') sendBackward(this.scene, ids);
+    else sendToBack(this.scene, ids);
+    this.history.commitBatch();
+  }
+
+  groupSelection(): void {
+    if (this.selection.size < 2) return;
+    this.history.startBatch();
+    groupElements(this.scene, [...this.selection.selectedIds]);
+    this.history.commitBatch();
+  }
+
+  ungroupSelection(): void {
+    this.history.startBatch();
+    ungroupElements(this.scene, [...this.selection.selectedIds]);
+    this.history.commitBatch();
+  }
+
+  align(alignment: Alignment): void {
+    const patches = alignElements(this.getSelectedElements(), alignment);
+    if (patches.length === 0) return;
+    this.history.startBatch();
+    for (const { id, patch } of patches) this.scene.mutate(id, patch);
+    this.history.commitBatch();
+  }
+
+  distribute(axis: 'x' | 'y'): void {
+    const patches = distributeElements(this.getSelectedElements(), axis);
+    if (patches.length === 0) return;
+    this.history.startBatch();
+    for (const { id, patch } of patches) this.scene.mutate(id, patch);
+    this.history.commitBatch();
+  }
+
+  toggleLockSelection(): void {
+    this.history.startBatch();
+    for (const id of this.selection.selectedIds) {
+      const el = this.scene.get(id);
+      if (el) this.scene.mutate(id, { locked: !el.locked });
+    }
+    this.history.commitBatch();
+  }
+
   deleteSelection(): void {
     if (this.selection.size === 0) return;
     this.history.startBatch();
@@ -171,6 +257,7 @@ export class Editor {
 
   getState(): EditorStateSnapshot {
     if (!this.snapshot) {
+      const selected = this.getSelectedElements();
       this.snapshot = {
         activeTool: this.activeToolId,
         zoom: this.viewport.zoom,
@@ -179,9 +266,37 @@ export class Editor {
         selectedCount: this.selection.size,
         canUndo: this.history.canUndo,
         canRedo: this.history.canRedo,
+        styles: this.computeStyleSummary(selected),
+        canGroup: selected.length >= 2,
+        canUngroup: selected.some((el) => el.groupIds.length > 0),
       };
     }
     return this.snapshot;
+  }
+
+  private computeStyleSummary(selected: readonly Element[]): StyleSummary {
+    const keys: (keyof StyleProps)[] = [
+      'strokeColor',
+      'backgroundColor',
+      'fillStyle',
+      'strokeWidth',
+      'strokeStyle',
+      'sloppiness',
+      'edges',
+      'opacity',
+    ];
+    const summary = {} as Record<keyof StyleProps, unknown>;
+    if (selected.length === 0) {
+      // No selection: the panel edits sticky styles for the next element.
+      const sticky = this.toolContext.stickyStyles as Record<string, unknown>;
+      for (const key of keys) summary[key] = sticky[key] ?? DEFAULT_ELEMENT_STYLES[key];
+      return summary as StyleSummary;
+    }
+    for (const key of keys) {
+      const first = selected[0]?.[key];
+      summary[key] = selected.every((el) => el[key] === first) ? first : 'mixed';
+    }
+    return summary as StyleSummary;
   }
 
   subscribe(listener: () => void): () => void {
@@ -223,6 +338,25 @@ export class Editor {
         } else {
           this.undo();
         }
+        return true;
+      }
+      if (key === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          this.ungroupSelection();
+        } else {
+          this.groupSelection();
+        }
+        return true;
+      }
+      if (e.code === 'BracketRight') {
+        e.preventDefault();
+        this.changeZOrder(e.shiftKey ? 'toFront' : 'forward');
+        return true;
+      }
+      if (e.code === 'BracketLeft') {
+        e.preventDefault();
+        this.changeZOrder(e.shiftKey ? 'toBack' : 'backward');
         return true;
       }
       return false;

@@ -1,4 +1,5 @@
 import type { Editor, EditorStateSnapshot } from '@whiteboard/engine';
+import { DEFAULT_ELEMENT_STYLES } from '@whiteboard/schema';
 import { useSyncExternalStore } from 'react';
 
 const EMPTY_STATE: EditorStateSnapshot = {
@@ -9,6 +10,9 @@ const EMPTY_STATE: EditorStateSnapshot = {
   selectedCount: 0,
   canUndo: false,
   canRedo: false,
+  styles: { ...DEFAULT_ELEMENT_STYLES },
+  canGroup: false,
+  canUngroup: false,
 };
 
 /** Subscribe React chrome to the engine's cached state snapshot. */

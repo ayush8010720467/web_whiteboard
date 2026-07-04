@@ -3,6 +3,7 @@ import { getElementBounds, rectsIntersect } from '../../geometry/bounds';
 import type { Point } from '../../geometry/math';
 import { type Handle, resizeElement, rotateElement } from '../../geometry/transform';
 import { getElementsInRect } from '../../scene/culling';
+import { expandToGroup } from '../../scene/groups';
 import { hitTestScene } from '../../selection/hitTest';
 import { hitTestHandles } from '../../selection/transformHandles';
 import type { EnginePointerEvent, Tool, ToolContext } from './Tool';
@@ -56,10 +57,17 @@ export class SelectionTool implements Tool {
 
     const hit = hitTestScene(ctx.scene, point, BASE_TOLERANCE / zoom);
     if (hit) {
+      // Clicking a grouped element selects its whole (outermost) group.
+      const groupIds = expandToGroup(ctx.scene, hit.id);
       if (e.shiftKey) {
-        ctx.selection.toggle(hit.id);
+        if (ctx.selection.has(hit.id)) {
+          const remaining = [...ctx.selection.selectedIds].filter((id) => !groupIds.includes(id));
+          ctx.selection.set(remaining);
+        } else {
+          ctx.selection.set([...ctx.selection.selectedIds, ...groupIds]);
+        }
       } else if (!ctx.selection.has(hit.id)) {
-        ctx.selection.set([hit.id]);
+        ctx.selection.set(groupIds);
       }
       if (ctx.selection.has(hit.id)) {
         ctx.history.startBatch();

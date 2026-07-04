@@ -51,7 +51,7 @@ test('click selects, empty-click deselects, shift-click multi-selects', async ({
   await page.keyboard.up('Shift');
   expect((await state(page)).selectedCount).toBe(2);
 
-  await page.mouse.click(200, 600);
+  await page.mouse.click(820, 620);
   expect((await state(page)).selectedCount).toBe(0);
 });
 
@@ -59,7 +59,7 @@ test('rubber-band selects everything it touches', async ({ page }) => {
   await page.goto('/');
   await drawRect(page, 400, 300, 480, 360);
   await drawRect(page, 550, 300, 630, 360);
-  await page.mouse.click(200, 600); // deselect
+  await page.mouse.click(820, 620); // deselect
 
   // Start outside the filled demo rectangle (its fill would grab the drag).
   await page.mouse.move(380, 250);

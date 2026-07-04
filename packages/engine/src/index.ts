@@ -1,4 +1,5 @@
 export * from './editor';
+export * from './geometry/align';
 export * from './geometry/bounds';
 export * from './geometry/distance';
 export * from './geometry/math';
@@ -13,7 +14,9 @@ export * from './render/roughCache';
 export * from './render/roughOptions';
 export * from './render/viewport';
 export * from './scene/culling';
+export * from './scene/groups';
 export * from './scene/Scene';
+export * from './scene/zorder';
 export * from './selection/hitTest';
 export * from './selection/SelectionManager';
 export * from './selection/transformHandles';
