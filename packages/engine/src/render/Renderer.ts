@@ -198,11 +198,18 @@ export class Renderer {
     const zoom = this.viewport.zoom;
 
     const selected = this.options.getSelectedElements();
+    const single = selected.length === 1 ? selected[0] : null;
+    const singleLinear = single && (single.type === 'line' || single.type === 'arrow');
     for (const element of selected) {
+      if (element === single && singleLinear) continue; // point handles instead
       this.renderSelectionOutline(ctx, element, zoom);
     }
-    if (selected.length === 1 && selected[0]) {
-      this.renderHandles(ctx, selected[0], zoom);
+    if (single) {
+      if (singleLinear) {
+        this.renderPointHandles(ctx, single, zoom);
+      } else {
+        this.renderHandles(ctx, single, zoom);
+      }
     }
 
     const band = this.options.getRubberBand();
@@ -257,6 +264,22 @@ export class Renderer {
     ctx.arc(rotation[0], rotation[1], size / 2 + 1 / zoom, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+  }
+
+  private renderPointHandles(ctx: CanvasRenderingContext2D, element: Element, zoom: number): void {
+    if (element.type !== 'line' && element.type !== 'arrow') return;
+    const radius = HANDLE_SCREEN_SIZE / 2 / zoom + 1 / zoom;
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 1 / zoom;
+    for (const [px, py] of element.points) {
+      ctx.beginPath();
+      ctx.arc(element.x + px, element.y + py, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

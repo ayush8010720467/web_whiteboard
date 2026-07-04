@@ -57,9 +57,44 @@ export class RoughCache {
             options,
           ),
         ];
+      case 'line':
+      case 'arrow': {
+        const drawables = [this.generator.linearPath(element.points, options)];
+        if (element.startArrowhead) {
+          drawables.push(...this.arrowhead(element.points, 'start', options));
+        }
+        if (element.endArrowhead) {
+          drawables.push(...this.arrowhead(element.points, 'end', options));
+        }
+        return drawables;
+      }
       default:
         return [];
     }
+  }
+
+  private arrowhead(
+    points: readonly [number, number][],
+    end: 'start' | 'end',
+    options: ReturnType<typeof roughOptions>,
+  ): Drawable[] {
+    const tip = end === 'start' ? points[0] : points[points.length - 1];
+    const prev = end === 'start' ? points[1] : points[points.length - 2];
+    if (!tip || !prev) return [];
+    const dx = tip[0] - prev[0];
+    const dy = tip[1] - prev[1];
+    const length = Math.hypot(dx, dy) || 1;
+    const size = Math.min(24, Math.max(12, length * 0.35));
+    const angle = Math.atan2(dy, dx);
+    const spread = Math.PI / 7;
+    const wing = (offset: number): [number, number] => [
+      tip[0] - size * Math.cos(angle + offset),
+      tip[1] - size * Math.sin(angle + offset),
+    ];
+    return [
+      this.generator.line(tip[0], tip[1], ...wing(spread), options),
+      this.generator.line(tip[0], tip[1], ...wing(-spread), options),
+    ];
   }
 }
 
@@ -76,5 +111,8 @@ function signatureOf(element: Element): string {
     element.sloppiness,
     element.edges,
     element.seed,
+    // Linear elements: geometry lives in the point list.
+    'points' in element ? element.points : null,
+    'startArrowhead' in element ? [element.startArrowhead, element.endArrowhead] : null,
   ]);
 }

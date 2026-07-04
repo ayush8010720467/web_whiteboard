@@ -3,18 +3,20 @@ import { type Alignment, alignElements, distributeElements } from './geometry/al
 import type { Bounds } from './geometry/bounds';
 import { History } from './history/History';
 import { InputManager } from './input/InputManager';
+import { LinearTool } from './input/tools/LinearTool';
 import { PanTool } from './input/tools/PanTool';
 import { SelectionTool } from './input/tools/SelectionTool';
 import { ShapeTool } from './input/tools/ShapeTool';
 import type { Tool, ToolContext } from './input/tools/Tool';
 import { Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
-import { expandToGroup, groupElements, ungroupElements } from './scene/groups';
+import { updateBoundArrows } from './scene/binding';
+import { groupElements, ungroupElements } from './scene/groups';
 import { Scene } from './scene/Scene';
 import { bringForward, bringToFront, sendBackward, sendToBack } from './scene/zorder';
 import { SelectionManager } from './selection/SelectionManager';
 
-export type ToolId = 'select' | 'pan' | 'rectangle' | 'ellipse' | 'diamond';
+export type ToolId = 'select' | 'pan' | 'rectangle' | 'ellipse' | 'diamond' | 'arrow' | 'line';
 
 export type StyleProps = Pick<
   Element,
@@ -60,6 +62,10 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   '4': 'ellipse',
   d: 'diamond',
   '3': 'diamond',
+  a: 'arrow',
+  '5': 'arrow',
+  l: 'line',
+  '6': 'line',
 };
 
 /**
@@ -78,6 +84,8 @@ export class Editor {
     rectangle: new ShapeTool('rectangle'),
     ellipse: new ShapeTool('ellipse'),
     diamond: new ShapeTool('diamond'),
+    arrow: new LinearTool('arrow'),
+    line: new LinearTool('line'),
   };
   private activeToolId: ToolId = 'select';
   private draft: readonly Element[] | null = null;
@@ -124,13 +132,32 @@ export class Editor {
       },
       commitElement: (element) => {
         this.scene.add(element);
-        // Excalidraw behavior: newly drawn element is selected and the tool
-        // returns to selection.
+        this.toolContext.onCommitted(element);
+      },
+      // Excalidraw behavior: newly drawn element is selected and the tool
+      // returns to selection.
+      onCommitted: (element) => {
         this.selection.set([element.id]);
         this.setTool('select');
       },
       requestRender: () => this.renderer.markDirty('interactive'),
     };
+    // Reactive invariant: shape mutations re-derive bound arrow endpoints
+    // inside the same history batch.
+    this.scene.setReactor((id, patch) => {
+      const element = this.scene.get(id);
+      if (!element?.boundElements?.length) return;
+      if (
+        'x' in patch ||
+        'y' in patch ||
+        'width' in patch ||
+        'height' in patch ||
+        'angle' in patch ||
+        'isDeleted' in patch
+      ) {
+        updateBoundArrows(this.scene, id);
+      }
+    });
     this.input = new InputManager(host, this.viewport, {
       getActiveTool: () => this.tools[this.activeToolId],
       getToolContext: () => this.toolContext,

@@ -1,5 +1,10 @@
 import type { Element } from '@whiteboard/schema';
-import { distanceToPolygon, ellipseOutlineDistance, isInsidePolygon } from '../geometry/distance';
+import {
+  distanceToPolygon,
+  distanceToSegment,
+  ellipseOutlineDistance,
+  isInsidePolygon,
+} from '../geometry/distance';
 import { type Point, rotatePoint } from '../geometry/math';
 import type { Scene } from '../scene/Scene';
 
@@ -52,7 +57,62 @@ export function hitTest(element: Element, point: Point, tolerance: number): bool
       if (Math.abs(distance) <= tolerance) return true;
       return hasFill(element) && distance < 0;
     }
+    case 'line':
+    case 'arrow': {
+      // Points are relative to x/y; test each segment (no rotation for linear).
+      for (let i = 0; i < element.points.length - 1; i++) {
+        const a = element.points[i];
+        const b = element.points[i + 1];
+        if (!a || !b) continue;
+        const segA: Point = [element.x + a[0], element.y + a[1]];
+        const segB: Point = [element.x + b[0], element.y + b[1]];
+        if (distanceToSegment(point, segA, segB) <= tolerance) return true;
+      }
+      return false;
+    }
   }
+}
+
+/**
+ * Shape a released arrow endpoint should bind to: outline within `tolerance`
+ * OR anywhere inside — hollow shapes bind from their interior too.
+ */
+export function findBindableShape(scene: Scene, point: Point, tolerance: number): Element | null {
+  const elements = scene.getVisibleElements();
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const element = elements[i];
+    if (!element || element.locked) continue;
+    if (element.type === 'line' || element.type === 'arrow') continue;
+    const center: Point = [element.x + element.width / 2, element.y + element.height / 2];
+    const local = element.angle === 0 ? point : rotatePoint(point, center, -element.angle);
+    switch (element.type) {
+      case 'rectangle': {
+        const outline = rectOutline(element);
+        if (distanceToPolygon(local, outline) <= tolerance || isInsidePolygon(local, outline)) {
+          return element;
+        }
+        break;
+      }
+      case 'diamond': {
+        const outline = diamondOutline(element);
+        if (distanceToPolygon(local, outline) <= tolerance || isInsidePolygon(local, outline)) {
+          return element;
+        }
+        break;
+      }
+      case 'ellipse': {
+        const distance = ellipseOutlineDistance(
+          local,
+          center,
+          element.width / 2,
+          element.height / 2,
+        );
+        if (distance <= tolerance) return element;
+        break;
+      }
+    }
+  }
+  return null;
 }
 
 /** Topmost non-locked, non-deleted element at `point`, or null. */

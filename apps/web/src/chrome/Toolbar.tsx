@@ -7,6 +7,8 @@ const TOOLS: { id: ToolId; label: string; icon: string; shortcut: string }[] = [
   { id: 'rectangle', label: 'Rectangle', icon: '▭', shortcut: 'R' },
   { id: 'ellipse', label: 'Ellipse', icon: '◯', shortcut: 'O' },
   { id: 'diamond', label: 'Diamond', icon: '◇', shortcut: 'D' },
+  { id: 'arrow', label: 'Arrow', icon: '→', shortcut: 'A' },
+  { id: 'line', label: 'Line', icon: '╱', shortcut: 'L' },
 ];
 
 export function Toolbar({ editor }: { editor: Editor | null }) {

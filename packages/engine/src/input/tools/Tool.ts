@@ -34,6 +34,8 @@ export interface ToolContext {
   setRubberBand(bounds: Bounds | null): void;
   /** Commit a finished element to the scene (records history, selects it). */
   commitElement(element: Element): void;
+  /** Post-commit chrome behavior: select the element, return to select tool. */
+  onCommitted(element: Element): void;
   requestRender(): void;
 }
 

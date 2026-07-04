@@ -21,9 +21,19 @@ export class Scene {
   private sortedCache: Element[] | null = null;
   private listeners = new Set<ChangeListener>();
   private recorder: SceneRecorder | null = null;
+  private reactor: ((id: string, patch: Partial<Element>) => void) | null = null;
 
   setRecorder(recorder: SceneRecorder | null): void {
     this.recorder = recorder;
+  }
+
+  /**
+   * Reactive invariant hook, run synchronously after each mutation INSIDE the
+   * same history batch (e.g. re-deriving bound arrow endpoints when a shape
+   * moves). The hook must only mutate OTHER elements.
+   */
+  setReactor(reactor: ((id: string, patch: Partial<Element>) => void) | null): void {
+    this.reactor = reactor;
   }
 
   add(element: Element): void {
@@ -69,6 +79,7 @@ export class Scene {
     }
     this.recorder?.recordUpdate(id, before, patch);
     this.invalidate();
+    this.reactor?.(id, patch);
     return next;
   }
 

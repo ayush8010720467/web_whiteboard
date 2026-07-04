@@ -1,5 +1,6 @@
 import type { ElementBase } from './base';
 import { DEFAULT_ELEMENT_STYLES } from './defaults';
+import { type LinearElement, pointsExtent } from './elements/linear';
 import type { DiamondElement, EllipseElement, RectangleElement } from './elements/shape';
 import { newElementId, newNonce, newSeed } from './ids';
 import { firstIndex } from './zindex';
@@ -40,6 +41,32 @@ function baseProps(opts: CreateElementOptions): Omit<ElementBase, 'id'> & { id: 
 
 export function createRectangle(opts: CreateElementOptions): RectangleElement {
   return { ...baseProps(opts), type: 'rectangle', roundness: { type: 'adaptive' } };
+}
+
+export interface CreateLinearOptions {
+  x: number;
+  y: number;
+  points: [number, number][];
+  index?: string;
+  styles?: Partial<typeof DEFAULT_ELEMENT_STYLES>;
+}
+
+function linearProps(opts: CreateLinearOptions) {
+  const { width, height } = pointsExtent(opts.points);
+  return {
+    ...baseProps({ x: opts.x, y: opts.y, width, height, index: opts.index, styles: opts.styles }),
+    points: opts.points,
+    startBinding: null,
+    endBinding: null,
+  };
+}
+
+export function createLine(opts: CreateLinearOptions): LinearElement {
+  return { ...linearProps(opts), type: 'line', startArrowhead: null, endArrowhead: null };
+}
+
+export function createArrow(opts: CreateLinearOptions): LinearElement {
+  return { ...linearProps(opts), type: 'arrow', startArrowhead: null, endArrowhead: 'arrow' };
 }
 
 export function createEllipse(opts: CreateElementOptions): EllipseElement {
