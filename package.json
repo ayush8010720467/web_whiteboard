@@ -1,0 +1,25 @@
+{
+  "name": "whiteboard-monorepo",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "e2e": "playwright test",
+    "ci": "turbo run typecheck test build && biome ci ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.2",
+    "@playwright/test": "^1.61.1",
+    "turbo": "^2.10.3",
+    "typescript": "^5.9.3"
+  }
+}

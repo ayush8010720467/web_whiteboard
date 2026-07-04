@@ -1,0 +1,47 @@
+/*
+ * Design tokens.
+ *
+ * Two deliberately separated groups:
+ *   --ui-*      UI chrome — flips under [data-theme="dark"]
+ *   --canvas-*  canvas surface — element colors never flip (dark canvas is a
+ *               renderer filter, not a repaint)
+ */
+:root {
+  /* UI chrome */
+  --ui-bg: #ffffff;
+  --ui-panel: #f8f9fa;
+  --ui-panel-raised: #ffffff;
+  --ui-text: #1e1e1e;
+  --ui-text-muted: #6c757d;
+  --ui-accent: #6965db;
+  --ui-accent-soft: #e3e2fe;
+  --ui-border: #e9ecef;
+  --ui-danger: #e03131;
+
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 10px;
+  --ui-radius-lg: 16px;
+  --ui-shadow-panel: 0 2px 12px rgba(0, 0, 0, 0.08);
+
+  --font-hand: "Excalifont", "Segoe Print", "Comic Sans MS", cursive;
+  --font-ui: "Nunito", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Canvas surface */
+  --canvas-bg: #ffffff;
+}
+
+[data-theme="dark"] {
+  --ui-bg: #18181b;
+  --ui-panel: #232329;
+  --ui-panel-raised: #2a2a31;
+  --ui-text: #e9ecef;
+  --ui-text-muted: #9aa0a6;
+  --ui-accent: #a8a5ff;
+  --ui-accent-soft: #35345e;
+  --ui-border: #35353d;
+  --ui-danger: #ff8787;
+  --ui-shadow-panel: 0 2px 12px rgba(0, 0, 0, 0.4);
+
+  --canvas-bg: #121212;
+}
