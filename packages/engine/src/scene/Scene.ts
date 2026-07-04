@@ -83,6 +83,18 @@ export class Scene {
     return next;
   }
 
+  /** Replace all content (document load) — bypasses the recorder. */
+  replaceAll(elements: readonly Element[]): void {
+    const recorder = this.recorder;
+    this.recorder = null;
+    this.elements.clear();
+    for (const element of elements) {
+      this.elements.set(element.id, element);
+    }
+    this.recorder = recorder;
+    this.invalidate();
+  }
+
   /** Non-deleted elements sorted by fractional index (paint order). */
   getVisibleElements(): readonly Element[] {
     if (!this.sortedCache) {

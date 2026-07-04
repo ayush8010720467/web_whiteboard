@@ -215,6 +215,97 @@ body {
   caret-color: var(--ui-accent);
 }
 
+.main-menu {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 11;
+}
+
+.main-menu > .toolbar-button {
+  background: var(--ui-panel-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-shadow-panel);
+}
+
+.main-menu-dropdown {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 6px;
+  background: var(--ui-panel-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-shadow-panel);
+}
+
+.main-menu-dropdown button {
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.main-menu-dropdown button:hover {
+  background: var(--ui-accent-soft);
+}
+
+.help-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  z-index: 100;
+}
+
+.help-dialog {
+  background: var(--ui-panel-raised);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-panel);
+  padding: 20px 24px;
+  max-width: 480px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.help-dialog h2 {
+  font-family: var(--font-hand);
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.help-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.help-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  font-size: 13px;
+}
+
+.help-row kbd {
+  font-family: var(--font-code);
+  font-size: 11px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
 .zoom-controls {
   position: absolute;
   bottom: 12px;

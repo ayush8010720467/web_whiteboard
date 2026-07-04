@@ -6,8 +6,12 @@ import {
   DEFAULT_FONT_SIZE,
   DEFAULT_LINE_HEIGHT,
   type Element,
+  migrateDocument,
   newFileId,
+  type WhiteboardDocument,
 } from '@whiteboard/schema';
+import { exportBoundsOf, exportToPng } from './export/raster';
+import { exportToSvg } from './export/svg';
 import { type Alignment, alignElements, distributeElements } from './geometry/align';
 import type { Bounds } from './geometry/bounds';
 import { History } from './history/History';
@@ -20,6 +24,8 @@ import { SelectionTool } from './input/tools/SelectionTool';
 import { ShapeTool } from './input/tools/ShapeTool';
 import { TextTool } from './input/tools/TextTool';
 import type { Tool, ToolContext } from './input/tools/Tool';
+import { decodeClipboard, encodeClipboard } from './persistence/clipboard';
+import { loadDocumentIntoScene, sceneToDocument } from './persistence/document';
 import { Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
 import { updateBoundArrows } from './scene/binding';
@@ -80,7 +86,13 @@ export interface EditorStateSnapshot {
 
 export interface EditorOptions {
   initialElements?: readonly Element[];
+  /** localStorage key for scratch autosave; null disables persistence. */
+  persistenceKey?: string | null;
 }
+
+const DEFAULT_PERSISTENCE_KEY = 'whiteboard.scratch.v1';
+const AUTOSAVE_DEBOUNCE_MS = 500;
+const AUTOSAVE_MAX_INTERVAL_MS = 10_000;
 
 const KEY_TO_TOOL: Record<string, ToolId> = {
   v: 'select',
@@ -144,6 +156,9 @@ export class Editor {
   private snapshot: EditorStateSnapshot | null = null;
   private gridEnabled = true;
   private disposers: (() => void)[] = [];
+  private persistenceKey: string | null;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastAutosave = 0;
 
   constructor(
     private host: HTMLElement,
@@ -151,8 +166,12 @@ export class Editor {
   ) {
     this.measurer = createCanvasTextMeasurer();
     this.history = new History(this.scene);
-    for (const element of options.initialElements ?? []) {
-      this.scene.add(element);
+    this.persistenceKey =
+      options.persistenceKey === undefined ? DEFAULT_PERSISTENCE_KEY : options.persistenceKey;
+    if (!this.restoreFromStorage()) {
+      for (const element of options.initialElements ?? []) {
+        this.scene.add(element);
+      }
     }
     // Initial content is the document baseline, not an undoable user action.
     this.history.clear();
@@ -240,8 +259,27 @@ export class Editor {
         this.commitTextEdit();
         return true;
       },
+      onCopy: () => this.copySelection(),
+      onCut: () => {
+        const payload = this.copySelection();
+        if (payload) this.deleteSelection();
+        return payload;
+      },
+      onPaste: (text, pastedFiles) => {
+        for (const file of pastedFiles) {
+          if (!file.type.startsWith('image/')) continue;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') this.insertImage(reader.result, file.type);
+          };
+          reader.readAsDataURL(file);
+        }
+        if (pastedFiles.length > 0) return true;
+        return text ? this.pasteClipboard(text) : false;
+      },
     });
     this.disposers.push(
+      this.scene.onChange(() => this.scheduleAutosave()),
       this.scene.onChange(() => this.invalidateState()),
       this.viewport.onChange(() => this.invalidateState()),
       this.selection.onChange(() => {
@@ -258,6 +296,113 @@ export class Editor {
     this.input.updateCursor();
     this.invalidateState();
   }
+
+  // ── Persistence & export ───────────────────────────────────────
+
+  toDocument(): WhiteboardDocument {
+    return sceneToDocument(this.scene, this.files, {
+      viewBackgroundColor: '#ffffff',
+      gridEnabled: this.gridEnabled,
+    });
+  }
+
+  /** Load a raw .whiteboard JSON string (file open / restore). */
+  loadDocumentJSON(json: string): void {
+    const doc = migrateDocument(JSON.parse(json));
+    loadDocumentIntoScene(this.scene, doc);
+    this.files.clear();
+    for (const [fileId, file] of Object.entries(doc.files)) {
+      this.files.set(fileId, file);
+    }
+    this.gridEnabled = doc.appState.gridEnabled;
+    this.selection.clear();
+    this.history.clear();
+    this.renderer.markDirty('static');
+    this.invalidateState();
+  }
+
+  async exportPNG(scale = 2): Promise<string | null> {
+    return exportToPng([...this.scene.getVisibleElements()], this.files, { scale });
+  }
+
+  exportSVG(): string | null {
+    return exportToSvg([...this.scene.getVisibleElements()], this.files);
+  }
+
+  /** Fit all content in the viewport (Shift+1). */
+  zoomToFit(): void {
+    const bounds = exportBoundsOf([...this.scene.getVisibleElements()]);
+    if (!bounds) return;
+    const zoom = Math.min(
+      this.host.clientWidth / bounds.width,
+      this.host.clientHeight / bounds.height,
+      1.5,
+    );
+    this.viewport.setZoom(Math.max(0.1, zoom * 0.95), [0, 0]);
+    this.viewport.scrollX =
+      bounds.minX - (this.host.clientWidth / this.viewport.zoom - bounds.width) / 2;
+    this.viewport.scrollY =
+      bounds.minY - (this.host.clientHeight / this.viewport.zoom - bounds.height) / 2;
+    this.viewport.panBy(0.0001, 0); // notify listeners
+  }
+
+  copySelection(): string | null {
+    const selected = this.getSelectedElements();
+    if (selected.length === 0) return null;
+    return encodeClipboard(selected, this.files);
+  }
+
+  /** Paste a previously copied payload; returns true when handled. */
+  pasteClipboard(payload: string): boolean {
+    const decoded = decodeClipboard(payload);
+    if (!decoded) return false;
+    this.history.startBatch();
+    for (const [fileId, file] of Object.entries(decoded.files)) {
+      if (!this.files.has(fileId)) this.files.set(fileId, file);
+    }
+    for (const element of decoded.elements) {
+      this.scene.add({ ...element, index: this.scene.nextIndex() });
+    }
+    this.history.commitBatch();
+    this.selection.set(decoded.elements.map((el) => el.id));
+    return true;
+  }
+
+  private restoreFromStorage(): boolean {
+    if (!this.persistenceKey) return false;
+    try {
+      const raw = localStorage.getItem(this.persistenceKey);
+      if (!raw) return false;
+      const doc = migrateDocument(JSON.parse(raw));
+      loadDocumentIntoScene(this.scene, doc);
+      for (const [fileId, file] of Object.entries(doc.files)) {
+        this.files.set(fileId, file);
+      }
+      this.gridEnabled = doc.appState.gridEnabled;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private scheduleAutosave(): void {
+    if (!this.persistenceKey) return;
+    if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
+    const overdue = Date.now() - this.lastAutosave > AUTOSAVE_MAX_INTERVAL_MS;
+    this.autosaveTimer = setTimeout(() => this.autosaveNow(), overdue ? 0 : AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  private autosaveNow(): void {
+    if (!this.persistenceKey) return;
+    this.lastAutosave = Date.now();
+    try {
+      localStorage.setItem(this.persistenceKey, JSON.stringify(this.toDocument()));
+    } catch {
+      // Quota exceeded etc. — keep working, autosave is best-effort.
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────
 
   /** Insert an image element (from paste/drop/picker) centered in the view. */
   insertImage(dataURL: string, mimeType: string): void {
@@ -575,6 +720,10 @@ export class Editor {
   }
 
   destroy(): void {
+    if (this.autosaveTimer) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveNow();
+    }
     for (const dispose of this.disposers) dispose();
     this.input.destroy();
     this.renderer.destroy();
@@ -630,6 +779,10 @@ export class Editor {
         return true;
       }
       return false;
+    }
+    if (e.shiftKey && e.code === 'Digit1') {
+      this.zoomToFit();
+      return true;
     }
     if (key === 'delete' || key === 'backspace') {
       this.deleteSelection();

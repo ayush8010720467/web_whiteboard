@@ -90,6 +90,9 @@ importers:
       roughjs:
         specifier: ^4.6.6
         version: 4.6.6
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
     devDependencies:
       vitest:
         specifier: ^4.1.9

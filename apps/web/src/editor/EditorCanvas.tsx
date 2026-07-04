@@ -1,6 +1,8 @@
 import { Editor } from '@whiteboard/engine';
 import { createRectangle } from '@whiteboard/schema';
 import { useEffect, useRef, useState } from 'react';
+import { HelpDialog } from '../chrome/HelpDialog';
+import { MainMenu } from '../chrome/MainMenu';
 import { StylePanel } from '../chrome/StylePanel';
 import { Toolbar } from '../chrome/Toolbar';
 import { ZoomControls } from '../chrome/ZoomControls';
@@ -46,9 +48,11 @@ export function EditorCanvas() {
     <div className="editor">
       <div ref={hostRef} className="engine-host" data-testid="engine-host" />
       <TextEditorOverlay editor={editor} />
+      <MainMenu editor={editor} />
       <Toolbar editor={editor} />
       <StylePanel editor={editor} />
       <ZoomControls editor={editor} />
+      <HelpDialog />
     </div>
   );
 }

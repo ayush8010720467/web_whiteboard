@@ -14,7 +14,8 @@
     "@whiteboard/schema": "workspace:*",
     "@whiteboard/tokens": "workspace:*",
     "perfect-freehand": "^1.2.3",
-    "roughjs": "^4.6.6"
+    "roughjs": "^4.6.6",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "vitest": "^4.1.9"

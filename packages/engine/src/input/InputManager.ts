@@ -11,6 +11,11 @@ export interface InputCallbacks {
   onDoubleClick?(e: EnginePointerEvent): void;
   /** First crack at Escape (e.g. commit an open text editor). True = handled. */
   onEscape?(): boolean;
+  /** Returns the payload to put on the clipboard, or null to let the event pass. */
+  onCopy?(): string | null;
+  /** Handle pasted text/files; return true when consumed. */
+  onPaste?(text: string | null, files: readonly File[]): boolean;
+  onCut?(): string | null;
 }
 
 /**
@@ -37,6 +42,9 @@ export class InputManager {
     this.listen(host, 'dblclick', this.onDoubleClick);
     this.listen(window, 'keydown', this.onKeyDown);
     this.listen(window, 'keyup', this.onKeyUp);
+    this.listen(window, 'copy', this.onCopyEvent);
+    this.listen(window, 'cut', this.onCutEvent);
+    this.listen(window, 'paste', this.onPasteEvent);
     this.updateCursor();
   }
 
@@ -166,6 +174,33 @@ export class InputManager {
       return;
     }
     this.callbacks.onShortcut?.(e.key.toLowerCase(), e);
+  }
+
+  private onCopyEvent(e: ClipboardEvent): void {
+    if (this.isTypingTarget(e as unknown as KeyboardEvent)) return;
+    const payload = this.callbacks.onCopy?.();
+    if (payload) {
+      e.clipboardData?.setData('text/plain', payload);
+      e.preventDefault();
+    }
+  }
+
+  private onCutEvent(e: ClipboardEvent): void {
+    if (this.isTypingTarget(e as unknown as KeyboardEvent)) return;
+    const payload = this.callbacks.onCut?.();
+    if (payload) {
+      e.clipboardData?.setData('text/plain', payload);
+      e.preventDefault();
+    }
+  }
+
+  private onPasteEvent(e: ClipboardEvent): void {
+    if (this.isTypingTarget(e as unknown as KeyboardEvent)) return;
+    const text = e.clipboardData?.getData('text/plain') ?? null;
+    const files = e.clipboardData ? Array.from(e.clipboardData.files) : [];
+    if (this.callbacks.onPaste?.(text, files)) {
+      e.preventDefault();
+    }
   }
 
   private onKeyUp(e: KeyboardEvent): void {
