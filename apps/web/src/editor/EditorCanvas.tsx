@@ -1,9 +1,10 @@
-import { mountEngine, Scene } from '@whiteboard/engine';
+import { Editor } from '@whiteboard/engine';
 import { createRectangle } from '@whiteboard/schema';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Toolbar } from '../chrome/Toolbar';
+import { ZoomControls } from '../chrome/ZoomControls';
 
-function createDemoScene(): Scene {
-  const scene = new Scene();
+function demoElements() {
   const rect = createRectangle({
     x: 120,
     y: 100,
@@ -13,8 +14,7 @@ function createDemoScene(): Scene {
   });
   // Fixed seed keeps the rough.js wobble identical across loads — the e2e
   // visual snapshot depends on it.
-  scene.add({ ...rect, seed: 20260704 });
-  return scene;
+  return [{ ...rect, seed: 20260704 }];
 }
 
 /**
@@ -23,13 +23,28 @@ function createDemoScene(): Scene {
  */
 export function EditorCanvas() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const mount = mountEngine(host, createDemoScene());
-    return () => mount.destroy();
+    const instance = new Editor(host, { initialElements: demoElements() });
+    setEditor(instance);
+    if (import.meta.env.DEV) {
+      // e2e test hook — dev server only, never in production builds.
+      (window as unknown as { __whiteboardEditor?: Editor }).__whiteboardEditor = instance;
+    }
+    return () => {
+      instance.destroy();
+      setEditor(null);
+    };
   }, []);
 
-  return <div ref={hostRef} className="engine-host" data-testid="engine-host" />;
+  return (
+    <div className="editor">
+      <div ref={hostRef} className="engine-host" data-testid="engine-host" />
+      <Toolbar editor={editor} />
+      <ZoomControls editor={editor} />
+    </div>
+  );
 }

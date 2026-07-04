@@ -1,0 +1,204 @@
+import type { Element } from '@whiteboard/schema';
+import rough from 'roughjs';
+import type { RoughCanvas } from 'roughjs/bin/canvas';
+import { getElementsInRect } from '../scene/culling';
+import type { Scene } from '../scene/Scene';
+import { RoughCache } from './roughCache';
+import type { Viewport } from './viewport';
+
+export interface RendererOptions {
+  getDraft(): readonly Element[] | null;
+  isGridEnabled(): boolean;
+  gridSize(): number;
+}
+
+interface Layer {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  rough: RoughCanvas;
+}
+
+const GRID_COLOR = 'rgba(128, 128, 128, 0.18)';
+
+/**
+ * Three stacked canvases:
+ *   static      committed elements + grid — redraws only when scene/viewport change
+ *   interactive in-progress gesture (tool draft) — redraws while dirty
+ *   overlay     selection chrome, guides (from M2)
+ * A single rAF loop runs only while something is dirty (render-on-change).
+ */
+export class Renderer {
+  private layers: { static: Layer; interactive: Layer; overlay: Layer };
+  private dirty = { static: true, interactive: true, overlay: true };
+  private rafId: number | null = null;
+  private cache = new RoughCache();
+  private disposers: (() => void)[] = [];
+  private observer: ResizeObserver;
+  private width = 0;
+  private height = 0;
+
+  constructor(
+    private host: HTMLElement,
+    private scene: Scene,
+    private viewport: Viewport,
+    private options: RendererOptions,
+  ) {
+    this.layers = {
+      static: this.createLayer(1),
+      interactive: this.createLayer(2),
+      overlay: this.createLayer(3),
+    };
+    this.disposers.push(
+      scene.onChange(() => this.markDirty('static')),
+      viewport.onChange(() => {
+        this.markDirty('static');
+        this.markDirty('interactive');
+        this.markDirty('overlay');
+      }),
+    );
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(host);
+    this.resize();
+  }
+
+  markDirty(layer: keyof typeof this.dirty): void {
+    this.dirty[layer] = true;
+    this.schedule();
+  }
+
+  destroy(): void {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.observer.disconnect();
+    for (const dispose of this.disposers) dispose();
+    for (const layer of Object.values(this.layers)) layer.canvas.remove();
+  }
+
+  private createLayer(zIndex: number): Layer {
+    const canvas = document.createElement('canvas');
+    canvas.style.position = 'absolute';
+    canvas.style.inset = '0';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.zIndex = String(zIndex);
+    this.host.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2d context unavailable');
+    return { canvas, ctx, rough: rough.canvas(canvas) };
+  }
+
+  private resize(): void {
+    const dpr = window.devicePixelRatio || 1;
+    this.width = this.host.clientWidth;
+    this.height = this.host.clientHeight;
+    for (const layer of Object.values(this.layers)) {
+      layer.canvas.width = Math.max(1, this.width * dpr);
+      layer.canvas.height = Math.max(1, this.height * dpr);
+    }
+    this.markDirty('static');
+    this.markDirty('interactive');
+    this.markDirty('overlay');
+  }
+
+  private schedule(): void {
+    if (this.rafId !== null) return;
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = null;
+      this.renderFrame();
+      // Park the loop: schedule() re-arms on the next markDirty.
+    });
+  }
+
+  private renderFrame(): void {
+    if (this.dirty.static) {
+      this.dirty.static = false;
+      this.renderStatic();
+    }
+    if (this.dirty.interactive) {
+      this.dirty.interactive = false;
+      this.renderInteractive();
+    }
+    if (this.dirty.overlay) {
+      this.dirty.overlay = false;
+      // Selection chrome lands here in M2.
+      this.clearLayer(this.layers.overlay);
+    }
+  }
+
+  private applySceneTransform(ctx: CanvasRenderingContext2D): void {
+    const dpr = window.devicePixelRatio || 1;
+    const zoom = this.viewport.zoom;
+    ctx.setTransform(
+      dpr * zoom,
+      0,
+      0,
+      dpr * zoom,
+      -this.viewport.scrollX * dpr * zoom,
+      -this.viewport.scrollY * dpr * zoom,
+    );
+  }
+
+  private clearLayer(layer: Layer): void {
+    layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  }
+
+  private renderStatic(): void {
+    const layer = this.layers.static;
+    this.clearLayer(layer);
+    this.applySceneTransform(layer.ctx);
+    if (this.options.isGridEnabled()) this.renderGrid(layer.ctx);
+    const visibleRect = this.viewport.getVisibleSceneRect(this.width, this.height);
+    const visible = getElementsInRect(this.scene, visibleRect);
+    for (const element of visible) {
+      this.drawElement(layer, element);
+    }
+    this.cache.retainOnly(new Set(this.scene.getVisibleElements().map((e) => e.id)));
+  }
+
+  private renderInteractive(): void {
+    const layer = this.layers.interactive;
+    this.clearLayer(layer);
+    const draft = this.options.getDraft();
+    if (!draft || draft.length === 0) return;
+    this.applySceneTransform(layer.ctx);
+    for (const element of draft) {
+      this.drawElement(layer, element);
+    }
+  }
+
+  private drawElement(layer: Layer, element: Element): void {
+    const { ctx } = layer;
+    ctx.save();
+    ctx.globalAlpha = element.opacity / 100;
+    const cx = element.x + element.width / 2;
+    const cy = element.y + element.height / 2;
+    ctx.translate(cx, cy);
+    if (element.angle !== 0) ctx.rotate(element.angle);
+    ctx.translate(-element.width / 2, -element.height / 2);
+    for (const drawable of this.cache.get(element)) {
+      layer.rough.draw(drawable);
+    }
+    ctx.restore();
+  }
+
+  private renderGrid(ctx: CanvasRenderingContext2D): void {
+    const size = this.options.gridSize();
+    const rect = this.viewport.getVisibleSceneRect(this.width, this.height);
+    const startX = Math.floor(rect.minX / size) * size;
+    const startY = Math.floor(rect.minY / size) * size;
+    ctx.save();
+    ctx.strokeStyle = GRID_COLOR;
+    ctx.lineWidth = 1 / this.viewport.zoom;
+    ctx.beginPath();
+    for (let x = startX; x <= rect.maxX; x += size) {
+      ctx.moveTo(x, rect.minY);
+      ctx.lineTo(x, rect.maxY);
+    }
+    for (let y = startY; y <= rect.maxY; y += size) {
+      ctx.moveTo(rect.minX, y);
+      ctx.lineTo(rect.maxX, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}

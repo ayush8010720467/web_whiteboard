@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-test('app loads with the engine canvas mounted', async ({ page }) => {
+test('app loads with the layered engine canvases mounted', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('Whiteboard');
   const host = page.getByTestId('engine-host');
   await expect(host).toBeVisible();
-  await expect(host.locator('canvas')).toHaveCount(1);
+  // static + interactive + overlay
+  await expect(host.locator('canvas')).toHaveCount(3);
 });
 
 test('theme toggle flips data-theme without touching element colors', async ({ page }) => {
@@ -21,7 +22,7 @@ test('theme toggle flips data-theme without touching element colors', async ({ p
 test('seeded rectangle renders deterministically (visual)', async ({ page }) => {
   await page.goto('/');
   const host = page.getByTestId('engine-host');
-  await expect(host.locator('canvas')).toBeVisible();
+  await expect(host.locator('canvas').first()).toBeVisible();
   // Wait until webfonts have swapped in and the resulting reflow + redraw has
   // settled — otherwise the canvas origin shifts sub-pixel between loads.
   await page.evaluate(() => document.fonts.ready);
