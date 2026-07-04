@@ -1,9 +1,8 @@
-name: Deploy legacy app to GitHub Pages
+name: Deploy editor to GitHub Pages
 
 on:
   push:
     branches: [master]
-    paths: ["legacy/**", ".github/workflows/pages-legacy.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,9 +22,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@whiteboard/web
+        env:
+          BASE_PATH: /web_whiteboard/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: legacy
+          path: apps/web/dist
       - id: deployment
         uses: actions/deploy-pages@v4
