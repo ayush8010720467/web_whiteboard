@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StylePanel } from '../chrome/StylePanel';
 import { Toolbar } from '../chrome/Toolbar';
 import { ZoomControls } from '../chrome/ZoomControls';
+import { TextEditorOverlay } from './TextEditorOverlay';
 
 function demoElements() {
   const rect = createRectangle({
@@ -44,6 +45,7 @@ export function EditorCanvas() {
   return (
     <div className="editor">
       <div ref={hostRef} className="engine-host" data-testid="engine-host" />
+      <TextEditorOverlay editor={editor} />
       <Toolbar editor={editor} />
       <StylePanel editor={editor} />
       <ZoomControls editor={editor} />

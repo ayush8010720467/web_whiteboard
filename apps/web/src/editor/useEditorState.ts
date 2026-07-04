@@ -13,6 +13,7 @@ const EMPTY_STATE: EditorStateSnapshot = {
   styles: { ...DEFAULT_ELEMENT_STYLES },
   canGroup: false,
   canUngroup: false,
+  editingTextId: null,
 };
 
 /** Subscribe React chrome to the engine's cached state snapshot. */

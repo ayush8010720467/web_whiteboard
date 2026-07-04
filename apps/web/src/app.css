@@ -202,6 +202,19 @@ body {
   border-color: var(--ui-accent);
 }
 
+.text-editor {
+  background: transparent;
+  border: none;
+  outline: 1px dashed var(--ui-accent);
+  resize: none;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  white-space: pre;
+  z-index: 20;
+  caret-color: var(--ui-accent);
+}
+
 .zoom-controls {
   position: absolute;
   bottom: 12px;

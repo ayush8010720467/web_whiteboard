@@ -27,7 +27,9 @@ test('seeded rectangle renders deterministically (visual)', async ({ page }) => 
   // settled — otherwise the canvas origin shifts sub-pixel between loads.
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => new Promise(requestAnimationFrame));
+  // Mask UI chrome — its size changes as tools are added; only canvas pixels matter.
   await expect(host).toHaveScreenshot('seeded-rectangle.png', {
     maxDiffPixels: 100,
+    mask: [page.locator('.toolbar'), page.locator('.zoom-controls'), page.locator('.style-panel')],
   });
 });

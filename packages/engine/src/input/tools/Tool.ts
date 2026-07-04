@@ -36,6 +36,8 @@ export interface ToolContext {
   commitElement(element: Element): void;
   /** Post-commit chrome behavior: select the element, return to select tool. */
   onCommitted(element: Element): void;
+  /** Open the DOM text editor at a scene point (creates or edits text). */
+  beginTextEdit(point: Point): void;
   requestRender(): void;
 }
 

@@ -70,6 +70,9 @@ export function hitTest(element: Element, point: Point, tolerance: number): bool
       }
       return false;
     }
+    case 'text':
+      // Text hits anywhere on its bbox.
+      return isInsidePolygon(local, rectOutline(element));
   }
 }
 
@@ -115,12 +118,17 @@ export function findBindableShape(scene: Scene, point: Point, tolerance: number)
   return null;
 }
 
-/** Topmost non-locked, non-deleted element at `point`, or null. */
+/**
+ * Topmost non-locked, non-deleted element at `point`, or null. Contained text
+ * is transparent to clicks — selection targets its container (edit via
+ * double-click).
+ */
 export function hitTestScene(scene: Scene, point: Point, tolerance: number): Element | null {
   const elements = scene.getVisibleElements();
   for (let i = elements.length - 1; i >= 0; i--) {
     const element = elements[i];
     if (!element || element.locked) continue;
+    if (element.type === 'text' && element.containerId) continue;
     if (hitTest(element, point, tolerance)) return element;
   }
   return null;

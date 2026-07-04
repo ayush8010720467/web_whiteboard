@@ -2,6 +2,7 @@ import type { ElementBase } from './base';
 import { DEFAULT_ELEMENT_STYLES } from './defaults';
 import { type LinearElement, pointsExtent } from './elements/linear';
 import type { DiamondElement, EllipseElement, RectangleElement } from './elements/shape';
+import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, type TextElement } from './elements/text';
 import { newElementId, newNonce, newSeed } from './ids';
 import { firstIndex } from './zindex';
 
@@ -63,6 +64,41 @@ function linearProps(opts: CreateLinearOptions) {
 
 export function createLine(opts: CreateLinearOptions): LinearElement {
   return { ...linearProps(opts), type: 'line', startArrowhead: null, endArrowhead: null };
+}
+
+export interface CreateTextOptions {
+  x: number;
+  y: number;
+  text: string;
+  containerId?: string | null;
+  fontSize?: number;
+  fontFamily?: TextElement['fontFamily'];
+  index?: string;
+  styles?: Partial<typeof DEFAULT_ELEMENT_STYLES>;
+}
+
+export function createText(opts: CreateTextOptions): TextElement {
+  const contained = !!opts.containerId;
+  return {
+    ...baseProps({
+      x: opts.x,
+      y: opts.y,
+      width: 0,
+      height: 0,
+      index: opts.index,
+      styles: opts.styles,
+    }),
+    type: 'text',
+    text: opts.text,
+    originalText: opts.text,
+    fontSize: opts.fontSize ?? DEFAULT_FONT_SIZE,
+    fontFamily: opts.fontFamily ?? 'hand',
+    textAlign: contained ? 'center' : 'left',
+    verticalAlign: contained ? 'middle' : 'top',
+    lineHeight: DEFAULT_LINE_HEIGHT,
+    containerId: opts.containerId ?? null,
+    autoResize: true,
+  };
 }
 
 export function createArrow(opts: CreateLinearOptions): LinearElement {

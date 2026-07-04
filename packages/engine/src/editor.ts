@@ -1,4 +1,10 @@
-import { DEFAULT_ELEMENT_STYLES, type Element } from '@whiteboard/schema';
+import {
+  createText,
+  DEFAULT_ELEMENT_STYLES,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_LINE_HEIGHT,
+  type Element,
+} from '@whiteboard/schema';
 import { type Alignment, alignElements, distributeElements } from './geometry/align';
 import type { Bounds } from './geometry/bounds';
 import { History } from './history/History';
@@ -7,16 +13,28 @@ import { LinearTool } from './input/tools/LinearTool';
 import { PanTool } from './input/tools/PanTool';
 import { SelectionTool } from './input/tools/SelectionTool';
 import { ShapeTool } from './input/tools/ShapeTool';
+import { TextTool } from './input/tools/TextTool';
 import type { Tool, ToolContext } from './input/tools/Tool';
 import { Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
 import { updateBoundArrows } from './scene/binding';
+import { getBoundText, layoutContainerText } from './scene/containerText';
 import { groupElements, ungroupElements } from './scene/groups';
 import { Scene } from './scene/Scene';
 import { bringForward, bringToFront, sendBackward, sendToBack } from './scene/zorder';
+import { findBindableShape, hitTest } from './selection/hitTest';
 import { SelectionManager } from './selection/SelectionManager';
+import { createCanvasTextMeasurer, type TextMeasurer } from './text/measure';
 
-export type ToolId = 'select' | 'pan' | 'rectangle' | 'ellipse' | 'diamond' | 'arrow' | 'line';
+export type ToolId =
+  | 'select'
+  | 'pan'
+  | 'rectangle'
+  | 'ellipse'
+  | 'diamond'
+  | 'arrow'
+  | 'line'
+  | 'text';
 
 export type StyleProps = Pick<
   Element,
@@ -46,6 +64,8 @@ export interface EditorStateSnapshot {
   styles: StyleSummary;
   canGroup: boolean;
   canUngroup: boolean;
+  /** Text element currently being edited in the DOM overlay. */
+  editingTextId: string | null;
 }
 
 export interface EditorOptions {
@@ -66,6 +86,8 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   '5': 'arrow',
   l: 'line',
   '6': 'line',
+  t: 'text',
+  '8': 'text',
 };
 
 /**
@@ -86,10 +108,13 @@ export class Editor {
     diamond: new ShapeTool('diamond'),
     arrow: new LinearTool('arrow'),
     line: new LinearTool('line'),
+    text: new TextTool(),
   };
   private activeToolId: ToolId = 'select';
   private draft: readonly Element[] | null = null;
   private rubberBand: Bounds | null = null;
+  private editingTextId: string | null = null;
+  private measurer: TextMeasurer;
   private renderer: Renderer;
   private input: InputManager;
   private toolContext: ToolContext;
@@ -102,6 +127,7 @@ export class Editor {
     private host: HTMLElement,
     options: EditorOptions = {},
   ) {
+    this.measurer = createCanvasTextMeasurer();
     this.history = new History(this.scene);
     for (const element of options.initialElements ?? []) {
       this.scene.add(element);
@@ -115,6 +141,7 @@ export class Editor {
       gridSize: () => 20,
       getSelectedElements: () => this.getSelectedElements(),
       getRubberBand: () => this.rubberBand,
+      getEditingId: () => this.editingTextId,
     });
     this.toolContext = {
       scene: this.scene,
@@ -140,28 +167,37 @@ export class Editor {
         this.selection.set([element.id]);
         this.setTool('select');
       },
+      beginTextEdit: (point) => this.beginTextEditAt(point),
       requestRender: () => this.renderer.markDirty('interactive'),
     };
-    // Reactive invariant: shape mutations re-derive bound arrow endpoints
-    // inside the same history batch.
+    // Reactive invariants (same history batch as the triggering mutation):
+    // shape mutations re-derive bound arrow endpoints and re-wrap bound text.
     this.scene.setReactor((id, patch) => {
       const element = this.scene.get(id);
       if (!element?.boundElements?.length) return;
-      if (
+      const geometryChanged =
         'x' in patch ||
         'y' in patch ||
         'width' in patch ||
         'height' in patch ||
         'angle' in patch ||
-        'isDeleted' in patch
-      ) {
-        updateBoundArrows(this.scene, id);
+        'isDeleted' in patch;
+      if (!geometryChanged) return;
+      updateBoundArrows(this.scene, id);
+      if (element.boundElements.some((b) => b.type === 'text')) {
+        layoutContainerText(this.scene, id, this.measurer);
       }
     });
     this.input = new InputManager(host, this.viewport, {
       getActiveTool: () => this.tools[this.activeToolId],
       getToolContext: () => this.toolContext,
       onShortcut: (key, e) => this.handleShortcut(key, e),
+      onDoubleClick: (e) => this.handleDoubleClick(e.scenePoint),
+      onEscape: () => {
+        if (!this.editingTextId) return false;
+        this.commitTextEdit();
+        return true;
+      },
     });
     this.disposers.push(
       this.scene.onChange(() => this.invalidateState()),
@@ -180,6 +216,133 @@ export class Editor {
     this.input.updateCursor();
     this.invalidateState();
   }
+
+  // ── Text editing ────────────────────────────────────────────────
+
+  /** Open the editor for existing text at `point`, or create new text there. */
+  beginTextEditAt(point: [number, number]): void {
+    const elements = this.scene.getVisibleElements();
+    for (let i = elements.length - 1; i >= 0; i--) {
+      const el = elements[i];
+      if (el?.type === 'text' && hitTest(el, point, 5 / this.viewport.zoom)) {
+        this.beginTextEdit(el.id);
+        return;
+      }
+    }
+    this.history.startBatch();
+    const text = createText({
+      x: point[0],
+      y: point[1] - (DEFAULT_FONT_SIZE * DEFAULT_LINE_HEIGHT) / 2,
+      text: '',
+      index: this.scene.nextIndex(),
+      styles: this.toolContext.stickyStyles,
+    });
+    this.scene.add(text);
+    this.editingTextId = text.id;
+    this.selection.clear();
+    this.renderer.markDirty('static');
+    this.invalidateState();
+  }
+
+  /** Edit an existing text element. */
+  beginTextEdit(id: string): void {
+    const el = this.scene.get(id);
+    if (!el || el.type !== 'text') return;
+    this.history.startBatch();
+    this.editingTextId = id;
+    this.selection.clear();
+    this.renderer.markDirty('static');
+    this.invalidateState();
+  }
+
+  /** Live update while typing (inside the open batch). */
+  updateEditingText(value: string): void {
+    const id = this.editingTextId;
+    const el = id ? this.scene.get(id) : undefined;
+    if (!id || !el || el.type !== 'text') return;
+    if (el.containerId) {
+      this.scene.mutate(id, { originalText: value });
+      layoutContainerText(this.scene, el.containerId, this.measurer);
+    } else {
+      const metrics = this.measurer.measureBlock(value || ' ', {
+        fontSize: el.fontSize,
+        fontFamily: el.fontFamily,
+        lineHeight: el.lineHeight,
+      });
+      this.scene.mutate(id, {
+        text: value,
+        originalText: value,
+        width: metrics.width,
+        height: metrics.height,
+      });
+    }
+  }
+
+  /** Close the editor; empty text reverts the whole edit (incl. creation). */
+  commitTextEdit(): void {
+    const id = this.editingTextId;
+    this.editingTextId = null;
+    const el = id ? this.scene.get(id) : undefined;
+    if (el && el.type === 'text' && el.originalText.trim() === '') {
+      this.history.cancelBatch();
+    } else {
+      this.history.commitBatch();
+      if (el && el.type === 'text') this.selection.set([el.containerId ?? el.id]);
+    }
+    this.setTool('select');
+    this.renderer.markDirty('static');
+    this.invalidateState();
+  }
+
+  /** Double-click: edit text, add text inside a shape, or create standalone. */
+  private handleDoubleClick(point: [number, number]): void {
+    if (this.editingTextId) return;
+    const tolerance = 10 / this.viewport.zoom;
+    // Existing text (standalone or contained)?
+    const elements = this.scene.getVisibleElements();
+    for (let i = elements.length - 1; i >= 0; i--) {
+      const el = elements[i];
+      if (el?.type === 'text' && hitTest(el, point, tolerance)) {
+        this.beginTextEdit(el.id);
+        return;
+      }
+    }
+    // Inside a shape → contained text.
+    const shape = findBindableShape(this.scene, point, tolerance);
+    if (
+      shape &&
+      (shape.type === 'rectangle' || shape.type === 'ellipse' || shape.type === 'diamond')
+    ) {
+      const existing = getBoundText(this.scene, shape);
+      if (existing) {
+        this.beginTextEdit(existing.id);
+        return;
+      }
+      this.history.startBatch();
+      const text = createText({
+        x: shape.x,
+        y: shape.y,
+        text: '',
+        containerId: shape.id,
+        index: this.scene.nextIndex(),
+        styles: this.toolContext.stickyStyles,
+      });
+      this.scene.add(text);
+      this.scene.mutate(shape.id, {
+        boundElements: [...(shape.boundElements ?? []), { id: text.id, type: 'text' }],
+      });
+      layoutContainerText(this.scene, shape.id, this.measurer);
+      this.editingTextId = text.id;
+      this.selection.clear();
+      this.renderer.markDirty('static');
+      this.invalidateState();
+      return;
+    }
+    // Empty canvas → standalone text.
+    this.beginTextEditAt(point);
+  }
+
+  // ────────────────────────────────────────────────────────────────
 
   /** Apply style props to the selection (batched) and remember them as sticky. */
   applyStyle(patch: Partial<StyleProps>): void {
@@ -296,6 +459,7 @@ export class Editor {
         styles: this.computeStyleSummary(selected),
         canGroup: selected.length >= 2,
         canUngroup: selected.some((el) => el.groupIds.length > 0),
+        editingTextId: this.editingTextId,
       };
     }
     return this.snapshot;

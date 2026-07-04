@@ -17,6 +17,7 @@ export function createToolContext(scene: Scene): ToolContext {
     setRubberBand: () => {},
     commitElement: (element) => scene.add(element),
     onCommitted: () => {},
+    beginTextEdit: () => {},
     requestRender: () => {},
   };
 }

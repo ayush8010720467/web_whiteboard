@@ -5,6 +5,7 @@ import type { Bounds } from '../geometry/bounds';
 import { getElementsInRect } from '../scene/culling';
 import type { Scene } from '../scene/Scene';
 import { getTransformHandles, HANDLE_SCREEN_SIZE } from '../selection/transformHandles';
+import { fontString } from '../text/measure';
 import { RoughCache } from './roughCache';
 import type { Viewport } from './viewport';
 
@@ -14,6 +15,8 @@ export interface RendererOptions {
   gridSize(): number;
   getSelectedElements(): readonly Element[];
   getRubberBand(): Bounds | null;
+  /** Element being edited in the DOM textarea — skipped by the canvas. */
+  getEditingId(): string | null;
 }
 
 const ACCENT = '#6965db';
@@ -158,7 +161,9 @@ export class Renderer {
     if (this.options.isGridEnabled()) this.renderGrid(layer.ctx);
     const visibleRect = this.viewport.getVisibleSceneRect(this.width, this.height);
     const visible = getElementsInRect(this.scene, visibleRect);
+    const editingId = this.options.getEditingId();
     for (const element of visible) {
+      if (element.id === editingId) continue;
       this.drawElement(layer, element);
     }
     this.cache.retainOnly(new Set(this.scene.getVisibleElements().map((e) => e.id)));
@@ -184,10 +189,35 @@ export class Renderer {
     ctx.translate(cx, cy);
     if (element.angle !== 0) ctx.rotate(element.angle);
     ctx.translate(-element.width / 2, -element.height / 2);
-    for (const drawable of this.cache.get(element)) {
-      layer.rough.draw(drawable);
+    if (element.type === 'text') {
+      this.drawText(ctx, element);
+    } else {
+      for (const drawable of this.cache.get(element)) {
+        layer.rough.draw(drawable);
+      }
     }
     ctx.restore();
+  }
+
+  private drawText(ctx: CanvasRenderingContext2D, element: Element): void {
+    if (element.type !== 'text') return;
+    ctx.font = fontString(element.fontSize, element.fontFamily);
+    ctx.fillStyle = element.strokeColor;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = element.textAlign;
+    const anchorX =
+      element.textAlign === 'center'
+        ? element.width / 2
+        : element.textAlign === 'right'
+          ? element.width
+          : 0;
+    const lineStep = element.fontSize * element.lineHeight;
+    // Center each line inside its line box.
+    const linePad = ((element.lineHeight - 1) * element.fontSize) / 2;
+    const lines = element.text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i] ?? '', anchorX, i * lineStep + linePad);
+    }
   }
 
   private renderOverlay(): void {

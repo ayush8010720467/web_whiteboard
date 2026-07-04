@@ -8,6 +8,9 @@ export interface InputCallbacks {
   getActiveTool(): Tool;
   getToolContext(): ToolContext;
   onShortcut?(key: string, e: KeyboardEvent): boolean;
+  onDoubleClick?(e: EnginePointerEvent): void;
+  /** First crack at Escape (e.g. commit an open text editor). True = handled. */
+  onEscape?(): boolean;
 }
 
 /**
@@ -31,6 +34,7 @@ export class InputManager {
     this.listen(host, 'pointerup', this.onPointerUp);
     this.listen(host, 'pointercancel', this.onPointerUp);
     this.listen(host, 'wheel', this.onWheel, { passive: false });
+    this.listen(host, 'dblclick', this.onDoubleClick);
     this.listen(window, 'keydown', this.onKeyDown);
     this.listen(window, 'keyup', this.onKeyUp);
     this.updateCursor();
@@ -115,6 +119,21 @@ export class InputManager {
       .onPointerUp(this.toEngineEvent(e), this.callbacks.getToolContext());
   }
 
+  private onDoubleClick(e: MouseEvent): void {
+    const rect = this.host.getBoundingClientRect();
+    const screenPoint: Point = [e.clientX - rect.left, e.clientY - rect.top];
+    this.callbacks.onDoubleClick?.({
+      screenPoint,
+      scenePoint: this.viewport.screenToScene(screenPoint),
+      pressure: 0,
+      buttons: 0,
+      pointerType: 'mouse',
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      ctrlOrMeta: e.ctrlKey || e.metaKey,
+    });
+  }
+
   private onWheel(e: WheelEvent): void {
     e.preventDefault();
     const rect = this.host.getBoundingClientRect();
@@ -142,6 +161,7 @@ export class InputManager {
       return;
     }
     if (e.key === 'Escape') {
+      if (this.callbacks.onEscape?.()) return;
       this.callbacks.getActiveTool().onCancel(this.callbacks.getToolContext());
       return;
     }

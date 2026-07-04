@@ -195,7 +195,10 @@ export class SelectionTool implements Tool {
       case 'rubberband': {
         const bounds = this.bandBounds(this.state.start, e.scenePoint);
         const hits = getElementsInRect(ctx.scene, bounds).filter(
-          (el) => !el.locked && rectsIntersect(getElementBounds(el), bounds),
+          (el) =>
+            !el.locked &&
+            !(el.type === 'text' && el.containerId) &&
+            rectsIntersect(getElementBounds(el), bounds),
         );
         const ids = hits.map((el) => el.id);
         if (e.shiftKey) {
