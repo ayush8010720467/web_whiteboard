@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FreedrawElementSchema } from './elements/freedraw';
 import { LinearElementSchema } from './elements/linear';
 import {
   DiamondElementSchema,
@@ -9,6 +10,7 @@ import { TextElementSchema } from './elements/text';
 
 export * from './base';
 export * from './defaults';
+export * from './elements/freedraw';
 export * from './elements/linear';
 export * from './elements/shape';
 export * from './elements/text';
@@ -26,6 +28,7 @@ export const ElementSchema = z.discriminatedUnion('type', [
   DiamondElementSchema,
   LinearElementSchema,
   TextElementSchema,
+  FreedrawElementSchema,
 ]);
 
 export type Element = z.infer<typeof ElementSchema>;

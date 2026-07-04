@@ -23,8 +23,15 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function StylePanel({ editor }: { editor: Editor | null }) {
   const state = useEditorState(editor);
 
-  const shapeToolActive = ['rectangle', 'ellipse', 'diamond'].includes(state.activeTool);
-  if (!shapeToolActive && state.selectedCount === 0) return null;
+  const drawingToolActive = [
+    'rectangle',
+    'ellipse',
+    'diamond',
+    'arrow',
+    'line',
+    'freedraw',
+  ].includes(state.activeTool);
+  if (!drawingToolActive && state.selectedCount === 0) return null;
 
   const styles = state.styles;
   const apply = (patch: Partial<StyleProps>) => editor?.applyStyle(patch);

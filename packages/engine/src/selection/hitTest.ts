@@ -73,6 +73,18 @@ export function hitTest(element: Element, point: Point, tolerance: number): bool
     case 'text':
       // Text hits anywhere on its bbox.
       return isInsidePolygon(local, rectOutline(element));
+    case 'freedraw': {
+      const pad = tolerance + element.strokeWidth * 2;
+      for (let i = 0; i < element.points.length - 1; i++) {
+        const a = element.points[i];
+        const b = element.points[i + 1];
+        if (!a || !b) continue;
+        const segA: Point = [element.x + a[0], element.y + a[1]];
+        const segB: Point = [element.x + b[0], element.y + b[1]];
+        if (distanceToSegment(point, segA, segB) <= pad) return true;
+      }
+      return false;
+    }
   }
 }
 

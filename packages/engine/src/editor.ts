@@ -9,6 +9,8 @@ import { type Alignment, alignElements, distributeElements } from './geometry/al
 import type { Bounds } from './geometry/bounds';
 import { History } from './history/History';
 import { InputManager } from './input/InputManager';
+import { EraserTool } from './input/tools/EraserTool';
+import { FreedrawTool } from './input/tools/FreedrawTool';
 import { LinearTool } from './input/tools/LinearTool';
 import { PanTool } from './input/tools/PanTool';
 import { SelectionTool } from './input/tools/SelectionTool';
@@ -34,7 +36,9 @@ export type ToolId =
   | 'diamond'
   | 'arrow'
   | 'line'
-  | 'text';
+  | 'text'
+  | 'freedraw'
+  | 'eraser';
 
 export type StyleProps = Pick<
   Element,
@@ -88,6 +92,10 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   '6': 'line',
   t: 'text',
   '8': 'text',
+  p: 'freedraw',
+  '7': 'freedraw',
+  e: 'eraser',
+  '0': 'eraser',
 };
 
 /**
@@ -109,6 +117,8 @@ export class Editor {
     arrow: new LinearTool('arrow'),
     line: new LinearTool('line'),
     text: new TextTool(),
+    freedraw: new FreedrawTool(),
+    eraser: new EraserTool(),
   };
   private activeToolId: ToolId = 'select';
   private draft: readonly Element[] | null = null;

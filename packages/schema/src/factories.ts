@@ -1,5 +1,6 @@
 import type { ElementBase } from './base';
 import { DEFAULT_ELEMENT_STYLES } from './defaults';
+import { DEFAULT_STREAMLINE, type FreedrawElement } from './elements/freedraw';
 import { type LinearElement, pointsExtent } from './elements/linear';
 import type { DiamondElement, EllipseElement, RectangleElement } from './elements/shape';
 import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, type TextElement } from './elements/text';
@@ -75,6 +76,28 @@ export interface CreateTextOptions {
   fontFamily?: TextElement['fontFamily'];
   index?: string;
   styles?: Partial<typeof DEFAULT_ELEMENT_STYLES>;
+}
+
+export interface CreateFreedrawOptions {
+  x: number;
+  y: number;
+  points: [number, number][];
+  pressures?: number[];
+  simulatePressure?: boolean;
+  index?: string;
+  styles?: Partial<typeof DEFAULT_ELEMENT_STYLES>;
+}
+
+export function createFreedraw(opts: CreateFreedrawOptions): FreedrawElement {
+  const { width, height } = pointsExtent(opts.points);
+  return {
+    ...baseProps({ x: opts.x, y: opts.y, width, height, index: opts.index, styles: opts.styles }),
+    type: 'freedraw',
+    points: opts.points,
+    pressures: opts.pressures ?? [],
+    simulatePressure: opts.simulatePressure ?? true,
+    streamline: DEFAULT_STREAMLINE,
+  };
 }
 
 export function createText(opts: CreateTextOptions): TextElement {

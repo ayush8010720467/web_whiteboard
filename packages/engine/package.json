@@ -13,6 +13,7 @@
   "dependencies": {
     "@whiteboard/schema": "workspace:*",
     "@whiteboard/tokens": "workspace:*",
+    "perfect-freehand": "^1.2.3",
     "roughjs": "^4.6.6"
   },
   "devDependencies": {

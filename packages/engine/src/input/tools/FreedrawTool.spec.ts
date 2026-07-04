@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { Scene } from '../../scene/Scene';
+import { createToolContext } from '../testing';
+import { applyStreamline, FreedrawTool } from './FreedrawTool';
+
+function pointerEvent(scenePoint: [number, number], overrides = {}) {
+  return {
+    scenePoint,
+    screenPoint: scenePoint,
+    pressure: 0.5,
+    buttons: 1,
+    pointerType: 'pen' as const,
+    shiftKey: false,
+    altKey: false,
+    ctrlOrMeta: false,
+    ...overrides,
+  };
+}
+
+describe('applyStreamline', () => {
+  it('streamline 0 leaves the point unchanged', () => {
+    expect(applyStreamline([0, 0], [10, 10], 0)).toEqual([10, 10]);
+  });
+
+  it('streamline pulls the new point toward the previous one', () => {
+    const [x, y] = applyStreamline([0, 0], [10, 10], 0.5);
+    expect(x).toBeCloseTo(5);
+    expect(y).toBeCloseTo(5);
+  });
+});
+
+describe('FreedrawTool', () => {
+  it('drag commits a freedraw element with recorded points and pressures', () => {
+    const scene = new Scene();
+    const ctx = createToolContext(scene);
+    const tool = new FreedrawTool();
+
+    tool.onPointerDown(pointerEvent([100, 100], { pressure: 0.3 }), ctx);
+    tool.onPointerMove(pointerEvent([120, 110], { pressure: 0.6 }), ctx);
+    tool.onPointerMove(pointerEvent([140, 130], { pressure: 0.8 }), ctx);
+    tool.onPointerUp(pointerEvent([140, 130]), ctx);
+
+    const [el] = scene.getVisibleElements();
+    if (!el || el.type !== 'freedraw') throw new Error('no freedraw element');
+    expect(el.points.length).toBeGreaterThanOrEqual(3);
+    expect(el.points[0]).toEqual([0, 0]);
+    expect(el.pressures.length).toBe(el.points.length);
+    expect(el.simulatePressure).toBe(false); // pen provides real pressure
+  });
+
+  it('mouse input sets simulatePressure', () => {
+    const scene = new Scene();
+    const ctx = createToolContext(scene);
+    const tool = new FreedrawTool();
+    tool.onPointerDown(pointerEvent([0, 0], { pointerType: 'mouse' }), ctx);
+    tool.onPointerMove(pointerEvent([30, 30], { pointerType: 'mouse' }), ctx);
+    tool.onPointerUp(pointerEvent([30, 30], { pointerType: 'mouse' }), ctx);
+    const [el] = scene.getVisibleElements();
+    if (!el || el.type !== 'freedraw') throw new Error('no freedraw element');
+    expect(el.simulatePressure).toBe(true);
+  });
+
+  it('a stationary click commits nothing', () => {
+    const scene = new Scene();
+    const ctx = createToolContext(scene);
+    const tool = new FreedrawTool();
+    tool.onPointerDown(pointerEvent([5, 5]), ctx);
+    tool.onPointerUp(pointerEvent([5, 5]), ctx);
+    expect(scene.getVisibleElements()).toHaveLength(0);
+  });
+
+  it('cancel discards the stroke', () => {
+    const scene = new Scene();
+    const ctx = createToolContext(scene);
+    const tool = new FreedrawTool();
+    tool.onPointerDown(pointerEvent([0, 0]), ctx);
+    tool.onPointerMove(pointerEvent([50, 50]), ctx);
+    tool.onCancel(ctx);
+    tool.onPointerUp(pointerEvent([50, 50]), ctx);
+    expect(scene.getVisibleElements()).toHaveLength(0);
+  });
+});

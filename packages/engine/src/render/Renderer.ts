@@ -1,4 +1,5 @@
 import type { Element } from '@whiteboard/schema';
+import { getStroke } from 'perfect-freehand';
 import rough from 'roughjs';
 import type { RoughCanvas } from 'roughjs/bin/canvas';
 import type { Bounds } from '../geometry/bounds';
@@ -191,12 +192,41 @@ export class Renderer {
     ctx.translate(-element.width / 2, -element.height / 2);
     if (element.type === 'text') {
       this.drawText(ctx, element);
+    } else if (element.type === 'freedraw') {
+      this.drawFreedraw(ctx, element);
     } else {
       for (const drawable of this.cache.get(element)) {
         layer.rough.draw(drawable);
       }
     }
     ctx.restore();
+  }
+
+  private drawFreedraw(ctx: CanvasRenderingContext2D, element: Element): void {
+    if (element.type !== 'freedraw') return;
+    const input = element.points.map((p, i) => ({
+      x: p[0],
+      y: p[1],
+      pressure: element.pressures[i] ?? 0.5,
+    }));
+    const outline = getStroke(input, {
+      size: element.strokeWidth * 4,
+      thinning: 0.6,
+      smoothing: 0.5,
+      streamline: 0, // already stabilized at capture time
+      simulatePressure: element.simulatePressure,
+    });
+    if (outline.length === 0) return;
+    const path = new Path2D();
+    const first = outline[0];
+    if (!first) return;
+    path.moveTo(first[0] ?? 0, first[1] ?? 0);
+    for (const [x, y] of outline.slice(1)) {
+      path.lineTo(x ?? 0, y ?? 0);
+    }
+    path.closePath();
+    ctx.fillStyle = element.strokeColor;
+    ctx.fill(path);
   }
 
   private drawText(ctx: CanvasRenderingContext2D, element: Element): void {
