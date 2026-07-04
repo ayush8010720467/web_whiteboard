@@ -2,8 +2,11 @@ import type { Editor, ToolId } from '@whiteboard/engine';
 import { useEditorState } from '../editor/useEditorState';
 
 const TOOLS: { id: ToolId; label: string; icon: string; shortcut: string }[] = [
+  { id: 'select', label: 'Select', icon: '⌖', shortcut: 'V' },
   { id: 'pan', label: 'Hand (pan)', icon: '✋', shortcut: 'H' },
   { id: 'rectangle', label: 'Rectangle', icon: '▭', shortcut: 'R' },
+  { id: 'ellipse', label: 'Ellipse', icon: '◯', shortcut: 'O' },
+  { id: 'diamond', label: 'Diamond', icon: '◇', shortcut: 'D' },
 ];
 
 export function Toolbar({ editor }: { editor: Editor | null }) {
@@ -24,6 +27,27 @@ export function Toolbar({ editor }: { editor: Editor | null }) {
           <span aria-hidden>{tool.icon}</span>
         </button>
       ))}
+      <span className="toolbar-divider" />
+      <button
+        type="button"
+        className="toolbar-button"
+        aria-label="Undo"
+        title="Undo — Ctrl+Z"
+        disabled={!state.canUndo}
+        onClick={() => editor?.undo()}
+      >
+        <span aria-hidden>↺</span>
+      </button>
+      <button
+        type="button"
+        className="toolbar-button"
+        aria-label="Redo"
+        title="Redo — Ctrl+Shift+Z"
+        disabled={!state.canRedo}
+        onClick={() => editor?.redo()}
+      >
+        <span aria-hidden>↻</span>
+      </button>
     </div>
   );
 }

@@ -13,4 +13,15 @@ export const RectangleElementSchema = ElementBaseSchema.extend({
   roundness: RoundnessSchema,
 });
 
+export const EllipseElementSchema = ElementBaseSchema.extend({
+  type: z.literal('ellipse'),
+});
+
+export const DiamondElementSchema = ElementBaseSchema.extend({
+  type: z.literal('diamond'),
+});
+
 export type RectangleElement = z.infer<typeof RectangleElementSchema>;
+export type EllipseElement = z.infer<typeof EllipseElementSchema>;
+export type DiamondElement = z.infer<typeof DiamondElementSchema>;
+export type ShapeElement = RectangleElement | EllipseElement | DiamondElement;

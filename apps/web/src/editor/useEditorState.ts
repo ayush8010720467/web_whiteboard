@@ -2,10 +2,13 @@ import type { Editor, EditorStateSnapshot } from '@whiteboard/engine';
 import { useSyncExternalStore } from 'react';
 
 const EMPTY_STATE: EditorStateSnapshot = {
-  activeTool: 'rectangle',
+  activeTool: 'select',
   zoom: 1,
   elementCount: 0,
   gridEnabled: true,
+  selectedCount: 0,
+  canUndo: false,
+  canRedo: false,
 };
 
 /** Subscribe React chrome to the engine's cached state snapshot. */

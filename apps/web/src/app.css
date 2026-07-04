@@ -108,6 +108,22 @@ body {
   outline: 1.5px solid var(--ui-accent);
 }
 
+.toolbar-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.toolbar-button:disabled:hover {
+  background: transparent;
+}
+
+.toolbar-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: var(--ui-border);
+}
+
 .zoom-controls {
   position: absolute;
   bottom: 12px;

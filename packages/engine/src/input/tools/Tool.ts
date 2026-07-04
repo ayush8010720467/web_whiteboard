@@ -1,7 +1,10 @@
 import type { DEFAULT_ELEMENT_STYLES, Element } from '@whiteboard/schema';
+import type { Bounds } from '../../geometry/bounds';
 import type { Point } from '../../geometry/math';
+import type { History } from '../../history/History';
 import type { Viewport } from '../../render/viewport';
 import type { Scene } from '../../scene/Scene';
+import type { SelectionManager } from '../../selection/SelectionManager';
 
 export interface EnginePointerEvent {
   scenePoint: Point;
@@ -22,10 +25,14 @@ export type StickyStyles = {
 export interface ToolContext {
   scene: Scene;
   viewport: Viewport;
+  selection: SelectionManager;
+  history: History;
   stickyStyles: Partial<typeof DEFAULT_ELEMENT_STYLES>;
   /** Elements drawn on the interactive layer while a gesture is in progress. */
   setDraft(elements: readonly Element[] | null): void;
-  /** Commit a finished element to the scene (history hooks in here later). */
+  /** Rubber-band rectangle drawn on the overlay layer (null = none). */
+  setRubberBand(bounds: Bounds | null): void;
+  /** Commit a finished element to the scene (records history, selects it). */
   commitElement(element: Element): void;
   requestRender(): void;
 }

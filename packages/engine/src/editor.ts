@@ -1,19 +1,26 @@
 import { DEFAULT_ELEMENT_STYLES, type Element } from '@whiteboard/schema';
+import type { Bounds } from './geometry/bounds';
+import { History } from './history/History';
 import { InputManager } from './input/InputManager';
 import { PanTool } from './input/tools/PanTool';
+import { SelectionTool } from './input/tools/SelectionTool';
 import { ShapeTool } from './input/tools/ShapeTool';
 import type { Tool, ToolContext } from './input/tools/Tool';
 import { Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
 import { Scene } from './scene/Scene';
+import { SelectionManager } from './selection/SelectionManager';
 
-export type ToolId = 'pan' | 'rectangle';
+export type ToolId = 'select' | 'pan' | 'rectangle' | 'ellipse' | 'diamond';
 
 export interface EditorStateSnapshot {
   activeTool: ToolId;
   zoom: number;
   elementCount: number;
   gridEnabled: boolean;
+  selectedCount: number;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export interface EditorOptions {
@@ -21,9 +28,15 @@ export interface EditorOptions {
 }
 
 const KEY_TO_TOOL: Record<string, ToolId> = {
+  v: 'select',
+  '1': 'select',
   h: 'pan',
   r: 'rectangle',
   '2': 'rectangle',
+  o: 'ellipse',
+  '4': 'ellipse',
+  d: 'diamond',
+  '3': 'diamond',
 };
 
 /**
@@ -33,13 +46,19 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
 export class Editor {
   readonly scene = new Scene();
   readonly viewport = new Viewport();
+  readonly selection = new SelectionManager();
+  readonly history: History;
 
   private tools: Record<ToolId, Tool> = {
+    select: new SelectionTool(),
     pan: new PanTool(),
     rectangle: new ShapeTool('rectangle'),
+    ellipse: new ShapeTool('ellipse'),
+    diamond: new ShapeTool('diamond'),
   };
-  private activeToolId: ToolId = 'rectangle';
+  private activeToolId: ToolId = 'select';
   private draft: readonly Element[] | null = null;
+  private rubberBand: Bounds | null = null;
   private renderer: Renderer;
   private input: InputManager;
   private toolContext: ToolContext;
@@ -52,38 +71,55 @@ export class Editor {
     private host: HTMLElement,
     options: EditorOptions = {},
   ) {
+    this.history = new History(this.scene);
     for (const element of options.initialElements ?? []) {
       this.scene.add(element);
     }
+    // Initial content is the document baseline, not an undoable user action.
+    this.history.clear();
+
     this.renderer = new Renderer(host, this.scene, this.viewport, {
       getDraft: () => this.draft,
       isGridEnabled: () => this.gridEnabled,
       gridSize: () => 20,
+      getSelectedElements: () => this.getSelectedElements(),
+      getRubberBand: () => this.rubberBand,
     });
     this.toolContext = {
       scene: this.scene,
       viewport: this.viewport,
+      selection: this.selection,
+      history: this.history,
       stickyStyles: { ...DEFAULT_ELEMENT_STYLES },
       setDraft: (elements) => {
         this.draft = elements;
         this.renderer.markDirty('interactive');
       },
-      commitElement: (element) => this.scene.add(element),
+      setRubberBand: (bounds) => {
+        this.rubberBand = bounds;
+        this.renderer.markDirty('overlay');
+      },
+      commitElement: (element) => {
+        this.scene.add(element);
+        // Excalidraw behavior: newly drawn element is selected and the tool
+        // returns to selection.
+        this.selection.set([element.id]);
+        this.setTool('select');
+      },
       requestRender: () => this.renderer.markDirty('interactive'),
     };
     this.input = new InputManager(host, this.viewport, {
       getActiveTool: () => this.tools[this.activeToolId],
       getToolContext: () => this.toolContext,
-      onShortcut: (key) => {
-        const tool = KEY_TO_TOOL[key];
-        if (!tool) return false;
-        this.setTool(tool);
-        return true;
-      },
+      onShortcut: (key, e) => this.handleShortcut(key, e),
     });
     this.disposers.push(
       this.scene.onChange(() => this.invalidateState()),
       this.viewport.onChange(() => this.invalidateState()),
+      this.selection.onChange(() => {
+        this.renderer.markDirty('overlay');
+        this.invalidateState();
+      }),
     );
   }
 
@@ -95,6 +131,29 @@ export class Editor {
     this.invalidateState();
   }
 
+  deleteSelection(): void {
+    if (this.selection.size === 0) return;
+    this.history.startBatch();
+    for (const id of this.selection.selectedIds) {
+      const element = this.scene.get(id);
+      if (element && !element.locked) this.scene.mutate(id, { isDeleted: true });
+    }
+    this.history.commitBatch();
+    this.selection.clear();
+  }
+
+  undo(): void {
+    this.history.undo();
+    this.pruneSelection();
+    this.invalidateState();
+  }
+
+  redo(): void {
+    this.history.redo();
+    this.pruneSelection();
+    this.invalidateState();
+  }
+
   setGridEnabled(enabled: boolean): void {
     if (enabled === this.gridEnabled) return;
     this.gridEnabled = enabled;
@@ -103,8 +162,7 @@ export class Editor {
   }
 
   zoomBy(factor: number): void {
-    const host = this.hostCenter();
-    this.viewport.zoomAt(host, factor);
+    this.viewport.zoomAt(this.hostCenter(), factor);
   }
 
   resetZoom(): void {
@@ -118,6 +176,9 @@ export class Editor {
         zoom: this.viewport.zoom,
         elementCount: this.scene.getVisibleElements().length,
         gridEnabled: this.gridEnabled,
+        selectedCount: this.selection.size,
+        canUndo: this.history.canUndo,
+        canRedo: this.history.canRedo,
       };
     }
     return this.snapshot;
@@ -133,6 +194,47 @@ export class Editor {
     this.input.destroy();
     this.renderer.destroy();
     this.listeners.clear();
+  }
+
+  private getSelectedElements(): readonly Element[] {
+    const result: Element[] = [];
+    for (const id of this.selection.selectedIds) {
+      const element = this.scene.get(id);
+      if (element && !element.isDeleted) result.push(element);
+    }
+    return result;
+  }
+
+  /** Drop selection entries whose elements were removed/tombstoned by undo. */
+  private pruneSelection(): void {
+    const alive = [...this.selection.selectedIds].filter((id) => {
+      const el = this.scene.get(id);
+      return el && !el.isDeleted;
+    });
+    if (alive.length !== this.selection.size) this.selection.set(alive);
+  }
+
+  private handleShortcut(key: string, e: KeyboardEvent): boolean {
+    if (e.metaKey || e.ctrlKey) {
+      if (key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          this.redo();
+        } else {
+          this.undo();
+        }
+        return true;
+      }
+      return false;
+    }
+    if (key === 'delete' || key === 'backspace') {
+      this.deleteSelection();
+      return true;
+    }
+    const tool = KEY_TO_TOOL[key];
+    if (!tool) return false;
+    this.setTool(tool);
+    return true;
   }
 
   /** Zoom buttons anchor at the center of the visible canvas. */

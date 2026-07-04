@@ -1,25 +1,55 @@
-import { type Element, newNonce } from '@whiteboard/schema';
+import { type Element, indexBetween, newNonce } from '@whiteboard/schema';
 
 type ChangeListener = () => void;
 
+/** Receives every scene mutation — implemented by History (and later Yjs). */
+export interface SceneRecorder {
+  recordAdd(element: Element): void;
+  recordRemove(element: Element): void;
+  recordUpdate(id: string, before: Partial<Element>, after: Partial<Element>): void;
+}
+
 /**
- * Element store. All mutations flow through `mutate()` — the single choke
- * point that bumps version/versionNonce/updated so history, dirty-rendering
- * and (later) CRDT sync can hang off one code path. Elements are immutable
- * snapshots: a mutation replaces the stored object, never edits it in place.
+ * Element store. All mutations flow through `add`/`mutate`/`remove` — the
+ * single choke point that bumps version/versionNonce/updated and reports to
+ * the recorder, so history, dirty-rendering and (later) CRDT sync hang off
+ * one code path. Elements are immutable snapshots: a mutation replaces the
+ * stored object, never edits it in place.
  */
 export class Scene {
   private elements = new Map<string, Element>();
   private sortedCache: Element[] | null = null;
   private listeners = new Set<ChangeListener>();
+  private recorder: SceneRecorder | null = null;
+
+  setRecorder(recorder: SceneRecorder | null): void {
+    this.recorder = recorder;
+  }
 
   add(element: Element): void {
     this.elements.set(element.id, element);
+    this.recorder?.recordAdd(element);
+    this.invalidate();
+  }
+
+  /** Hard-remove (undo of an add). UI deletion should tombstone instead. */
+  remove(id: string): void {
+    const element = this.elements.get(id);
+    if (!element) return;
+    this.elements.delete(id);
+    this.recorder?.recordRemove(element);
     this.invalidate();
   }
 
   get(id: string): Element | undefined {
     return this.elements.get(id);
+  }
+
+  /** Fractional index placing a new element on top of everything. */
+  nextIndex(): string {
+    const visible = this.getVisibleElements();
+    const last = visible[visible.length - 1];
+    return indexBetween(last ? last.index : null, null);
   }
 
   mutate(id: string, patch: Partial<Element>): Element | undefined {
@@ -33,6 +63,11 @@ export class Scene {
       updated: Date.now(),
     } as Element;
     this.elements.set(id, next);
+    const before: Partial<Element> = {};
+    for (const key of Object.keys(patch) as (keyof Element)[]) {
+      (before as Record<string, unknown>)[key] = prev[key];
+    }
+    this.recorder?.recordUpdate(id, before, patch);
     this.invalidate();
     return next;
   }

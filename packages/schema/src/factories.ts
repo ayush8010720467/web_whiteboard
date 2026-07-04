@@ -1,5 +1,6 @@
+import type { ElementBase } from './base';
 import { DEFAULT_ELEMENT_STYLES } from './defaults';
-import type { RectangleElement } from './elements/shape';
+import type { DiamondElement, EllipseElement, RectangleElement } from './elements/shape';
 import { newElementId, newNonce, newSeed } from './ids';
 import { firstIndex } from './zindex';
 
@@ -12,10 +13,9 @@ export interface CreateElementOptions {
   styles?: Partial<typeof DEFAULT_ELEMENT_STYLES>;
 }
 
-export function createRectangle(opts: CreateElementOptions): RectangleElement {
+/** Base props shared by every freshly created element. */
+function baseProps(opts: CreateElementOptions): Omit<ElementBase, 'id'> & { id: string } {
   return {
-    type: 'rectangle',
-    roundness: { type: 'adaptive' },
     id: newElementId(),
     x: opts.x,
     y: opts.y,
@@ -36,4 +36,16 @@ export function createRectangle(opts: CreateElementOptions): RectangleElement {
     boundElements: null,
     index: opts.index ?? firstIndex(),
   };
+}
+
+export function createRectangle(opts: CreateElementOptions): RectangleElement {
+  return { ...baseProps(opts), type: 'rectangle', roundness: { type: 'adaptive' } };
+}
+
+export function createEllipse(opts: CreateElementOptions): EllipseElement {
+  return { ...baseProps(opts), type: 'ellipse' };
+}
+
+export function createDiamond(opts: CreateElementOptions): DiamondElement {
+  return { ...baseProps(opts), type: 'diamond' };
 }

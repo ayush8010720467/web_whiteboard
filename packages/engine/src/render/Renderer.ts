@@ -1,8 +1,10 @@
 import type { Element } from '@whiteboard/schema';
 import rough from 'roughjs';
 import type { RoughCanvas } from 'roughjs/bin/canvas';
+import type { Bounds } from '../geometry/bounds';
 import { getElementsInRect } from '../scene/culling';
 import type { Scene } from '../scene/Scene';
+import { getTransformHandles, HANDLE_SCREEN_SIZE } from '../selection/transformHandles';
 import { RoughCache } from './roughCache';
 import type { Viewport } from './viewport';
 
@@ -10,7 +12,12 @@ export interface RendererOptions {
   getDraft(): readonly Element[] | null;
   isGridEnabled(): boolean;
   gridSize(): number;
+  getSelectedElements(): readonly Element[];
+  getRubberBand(): Bounds | null;
 }
+
+const ACCENT = '#6965db';
+const ACCENT_FILL = 'rgba(105, 101, 219, 0.08)';
 
 interface Layer {
   canvas: HTMLCanvasElement;
@@ -49,7 +56,10 @@ export class Renderer {
       overlay: this.createLayer(3),
     };
     this.disposers.push(
-      scene.onChange(() => this.markDirty('static')),
+      scene.onChange(() => {
+        this.markDirty('static');
+        this.markDirty('overlay'); // selection outlines track element geometry
+      }),
       viewport.onChange(() => {
         this.markDirty('static');
         this.markDirty('interactive');
@@ -119,8 +129,7 @@ export class Renderer {
     }
     if (this.dirty.overlay) {
       this.dirty.overlay = false;
-      // Selection chrome lands here in M2.
-      this.clearLayer(this.layers.overlay);
+      this.renderOverlay();
     }
   }
 
@@ -178,6 +187,76 @@ export class Renderer {
     for (const drawable of this.cache.get(element)) {
       layer.rough.draw(drawable);
     }
+    ctx.restore();
+  }
+
+  private renderOverlay(): void {
+    const layer = this.layers.overlay;
+    this.clearLayer(layer);
+    const { ctx } = layer;
+    this.applySceneTransform(ctx);
+    const zoom = this.viewport.zoom;
+
+    const selected = this.options.getSelectedElements();
+    for (const element of selected) {
+      this.renderSelectionOutline(ctx, element, zoom);
+    }
+    if (selected.length === 1 && selected[0]) {
+      this.renderHandles(ctx, selected[0], zoom);
+    }
+
+    const band = this.options.getRubberBand();
+    if (band) {
+      ctx.save();
+      ctx.fillStyle = ACCENT_FILL;
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 1 / zoom;
+      ctx.setLineDash([4 / zoom, 4 / zoom]);
+      ctx.fillRect(band.minX, band.minY, band.maxX - band.minX, band.maxY - band.minY);
+      ctx.strokeRect(band.minX, band.minY, band.maxX - band.minX, band.maxY - band.minY);
+      ctx.restore();
+    }
+  }
+
+  private renderSelectionOutline(
+    ctx: CanvasRenderingContext2D,
+    element: Element,
+    zoom: number,
+  ): void {
+    const pad = 4 / zoom;
+    ctx.save();
+    const cx = element.x + element.width / 2;
+    const cy = element.y + element.height / 2;
+    ctx.translate(cx, cy);
+    if (element.angle !== 0) ctx.rotate(element.angle);
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.strokeRect(
+      -element.width / 2 - pad,
+      -element.height / 2 - pad,
+      element.width + pad * 2,
+      element.height + pad * 2,
+    );
+    ctx.restore();
+  }
+
+  private renderHandles(ctx: CanvasRenderingContext2D, element: Element, zoom: number): void {
+    const { handles, rotation } = getTransformHandles(element, zoom);
+    const size = HANDLE_SCREEN_SIZE / zoom;
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 1 / zoom;
+    for (const [x, y] of Object.values(handles)) {
+      ctx.beginPath();
+      ctx.rect(x - size / 2, y - size / 2, size, size);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(rotation[0], rotation[1], size / 2 + 1 / zoom, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 

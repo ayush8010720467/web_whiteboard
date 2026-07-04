@@ -1,8 +1,20 @@
-import { createRectangle, type Element } from '@whiteboard/schema';
+import {
+  type CreateElementOptions,
+  createDiamond,
+  createEllipse,
+  createRectangle,
+  type Element,
+} from '@whiteboard/schema';
 import type { Point } from '../../geometry/math';
 import type { EnginePointerEvent, Tool, ToolContext } from './Tool';
 
-export type ShapeKind = 'rectangle';
+export type ShapeKind = 'rectangle' | 'ellipse' | 'diamond';
+
+const FACTORY: Record<ShapeKind, (opts: CreateElementOptions) => Element> = {
+  rectangle: createRectangle,
+  ellipse: createEllipse,
+  diamond: createDiamond,
+};
 
 /** Below this size (both dims) a drag is treated as an accidental click. */
 const MIN_SIZE = 2;
@@ -17,12 +29,13 @@ export class ShapeTool implements Tool {
   onPointerDown(e: EnginePointerEvent, ctx: ToolContext): void {
     this.start = e.scenePoint;
     // Created once per gesture so seed/id are stable while dragging.
-    this.template = createRectangle({
+    this.template = FACTORY[this.id]({
       x: e.scenePoint[0],
       y: e.scenePoint[1],
       width: 0,
       height: 0,
       styles: ctx.stickyStyles,
+      index: ctx.scene.nextIndex(),
     });
   }
 

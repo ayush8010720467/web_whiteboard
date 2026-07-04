@@ -14,8 +14,9 @@ async function editorState(page: import('@playwright/test').Page) {
 test('drag-creates a rectangle with the rectangle tool', async ({ page }) => {
   await page.goto('/');
   const before = await editorState(page);
-  expect(before.activeTool).toBe('rectangle');
+  expect(before.activeTool).toBe('select');
 
+  await page.getByRole('button', { name: 'Rectangle' }).click();
   await page.mouse.move(400, 300);
   await page.mouse.down();
   await page.mouse.move(600, 420, { steps: 8 });
@@ -27,6 +28,7 @@ test('drag-creates a rectangle with the rectangle tool', async ({ page }) => {
 
 test('a tiny click does not create an element', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Rectangle' }).click();
   const before = await editorState(page);
   await page.mouse.click(500, 400);
   const after = await editorState(page);
@@ -73,6 +75,7 @@ test('space-drag pans the viewport', async ({ page }) => {
   expect(after.y).not.toBe(before.y);
 
   // Space released → drawing works again.
+  await page.getByRole('button', { name: 'Rectangle' }).click();
   const count = (await editorState(page)).elementCount;
   await page.mouse.move(300, 300);
   await page.mouse.down();
@@ -83,15 +86,20 @@ test('space-drag pans the viewport', async ({ page }) => {
 
 test('drawn scene renders deterministically after reseeding (visual)', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Rectangle' }).click();
   // Draw two rectangles.
   await page.mouse.move(420, 220);
   await page.mouse.down();
   await page.mouse.move(640, 360, { steps: 6 });
   await page.mouse.up();
+  // Drawing auto-switches back to select — re-arm the rectangle tool.
+  await page.getByRole('button', { name: 'Rectangle' }).click();
   await page.mouse.move(700, 240);
   await page.mouse.down();
   await page.mouse.move(860, 420, { steps: 6 });
   await page.mouse.up();
+  // Deselect so no selection chrome ends up in the snapshot.
+  await page.mouse.click(200, 650);
 
   // Reseed everything to fixed values so the sketchy wobble is reproducible.
   await page.evaluate(() => {

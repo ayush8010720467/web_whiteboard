@@ -49,6 +49,19 @@ describe('Scene', () => {
     expect(scene.get(rect.id)?.isDeleted).toBe(true);
   });
 
+  it('nextIndex always sorts after every existing element', () => {
+    const scene = new Scene();
+    const a = createRectangle({ x: 0, y: 0, width: 1, height: 1, index: scene.nextIndex() });
+    scene.add(a);
+    const b = createRectangle({ x: 0, y: 0, width: 1, height: 1, index: scene.nextIndex() });
+    scene.add(b);
+    const c = createRectangle({ x: 0, y: 0, width: 1, height: 1, index: scene.nextIndex() });
+    scene.add(c);
+    expect(a.index < b.index).toBe(true);
+    expect(b.index < c.index).toBe(true);
+    expect(scene.getVisibleElements().map((e) => e.id)).toEqual([a.id, b.id, c.id]);
+  });
+
   it('getVisibleElements returns elements sorted by fractional index', () => {
     const scene = new Scene();
     const a = createRectangle({ x: 0, y: 0, width: 1, height: 1, index: 'a2' });

@@ -39,9 +39,24 @@ export class RoughCache {
 
   private generate(element: Element): Drawable[] {
     const options = roughOptions(element);
+    const { width, height } = element;
     switch (element.type) {
       case 'rectangle':
-        return [this.generator.rectangle(0, 0, element.width, element.height, options)];
+        return [this.generator.rectangle(0, 0, width, height, options)];
+      case 'ellipse':
+        return [this.generator.ellipse(width / 2, height / 2, width, height, options)];
+      case 'diamond':
+        return [
+          this.generator.polygon(
+            [
+              [width / 2, 0],
+              [width, height / 2],
+              [width / 2, height],
+              [0, height / 2],
+            ],
+            options,
+          ),
+        ];
       default:
         return [];
     }
