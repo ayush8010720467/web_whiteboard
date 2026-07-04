@@ -1,9 +1,10 @@
 import { type Element, normalizePoints } from '@whiteboard/schema';
-import { getElementBounds, rectsIntersect } from '../../geometry/bounds';
+import { type Bounds, getElementBounds, rectsIntersect } from '../../geometry/bounds';
 import type { Point } from '../../geometry/math';
 import { type Handle, resizeElement, rotateElement } from '../../geometry/transform';
 import { bindArrowEnd, unbindArrowEnd } from '../../scene/binding';
 import { getElementsInRect } from '../../scene/culling';
+import { elementsInFrame, updateFrameMembership } from '../../scene/frames';
 import { expandToGroup } from '../../scene/groups';
 import { findBindableShape, hitTestScene } from '../../selection/hitTest';
 import { hitTestHandles } from '../../selection/transformHandles';
@@ -12,7 +13,7 @@ import type { EnginePointerEvent, Tool, ToolContext } from './Tool';
 type State =
   | { t: 'idle' }
   | { t: 'rubberband'; start: Point }
-  | { t: 'translating'; last: Point; moved: boolean }
+  | { t: 'translating'; last: Point; moved: boolean; movingIds: ReadonlySet<string> }
   | { t: 'resizing'; handle: Handle; elementId: string; original: Element }
   | { t: 'rotating'; elementId: string; grabStart: Point; startAngle: number }
   | { t: 'pointEditing'; elementId: string; pointIndex: number };
@@ -92,7 +93,12 @@ export class SelectionTool implements Tool {
       }
       if (ctx.selection.has(hit.id)) {
         ctx.history.startBatch();
-        this.state = { t: 'translating', last: point, moved: false };
+        this.state = {
+          t: 'translating',
+          last: point,
+          moved: false,
+          movingIds: this.collectMovingIds(ctx),
+        };
       } else {
         this.state = { t: 'idle' };
       }
@@ -107,14 +113,30 @@ export class SelectionTool implements Tool {
     const point = e.scenePoint;
     switch (this.state.t) {
       case 'translating': {
-        const dx = point[0] - this.state.last[0];
-        const dy = point[1] - this.state.last[1];
+        let dx = point[0] - this.state.last[0];
+        let dy = point[1] - this.state.last[1];
         if (dx === 0 && dy === 0) return;
-        for (const id of ctx.selection.selectedIds) {
+        const { movingIds } = this.state;
+
+        // Snap the moved bbox against static elements / grid.
+        const movedBounds = this.combinedBounds(ctx, movingIds, dx, dy);
+        if (movedBounds) {
+          const result = ctx.snap(movedBounds, movingIds);
+          dx += result.dx;
+          dy += result.dy;
+          ctx.setSnapGuides(result.guides.length > 0 ? result.guides : null);
+        }
+
+        for (const id of movingIds) {
           const el = ctx.scene.get(id);
           if (el && !el.locked) ctx.scene.mutate(id, { x: el.x + dx, y: el.y + dy });
         }
-        this.state = { t: 'translating', last: point, moved: true };
+        this.state = {
+          t: 'translating',
+          last: [this.state.last[0] + dx, this.state.last[1] + dy],
+          moved: true,
+          movingIds,
+        };
         return;
       }
       case 'resizing': {
@@ -187,7 +209,17 @@ export class SelectionTool implements Tool {
         ctx.history.commitBatch();
         break;
       }
-      case 'translating':
+      case 'translating': {
+        // Dropped: re-evaluate frame membership for moved non-frames.
+        if (this.state.moved) {
+          for (const id of this.state.movingIds) {
+            updateFrameMembership(ctx.scene, id);
+          }
+        }
+        ctx.setSnapGuides(null);
+        ctx.history.commitBatch();
+        break;
+      }
       case 'resizing':
       case 'rotating':
         ctx.history.commitBatch();
@@ -226,7 +258,46 @@ export class SelectionTool implements Tool {
     }
     if (this.state.t === 'rubberband') ctx.setRubberBand(null);
     if (this.state.t === 'idle') ctx.selection.clear();
+    ctx.setSnapGuides(null);
     this.state = { t: 'idle' };
+  }
+
+  /** Selection plus the children of any selected frames. */
+  private collectMovingIds(ctx: ToolContext): ReadonlySet<string> {
+    const ids = new Set(ctx.selection.selectedIds);
+    for (const id of ctx.selection.selectedIds) {
+      const el = ctx.scene.get(id);
+      if (el?.type === 'frame') {
+        for (const child of elementsInFrame(ctx.scene, el.id)) {
+          ids.add(child.id);
+        }
+      }
+    }
+    return ids;
+  }
+
+  /** Combined bounds of the moving set, offset by the raw drag delta. */
+  private combinedBounds(
+    ctx: ToolContext,
+    ids: ReadonlySet<string>,
+    dx: number,
+    dy: number,
+  ): Bounds | null {
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const id of ids) {
+      const el = ctx.scene.get(id);
+      if (!el) continue;
+      const b = getElementBounds(el);
+      minX = Math.min(minX, b.minX);
+      minY = Math.min(minY, b.minY);
+      maxX = Math.max(maxX, b.maxX);
+      maxY = Math.max(maxY, b.maxY);
+    }
+    if (!Number.isFinite(minX)) return null;
+    return { minX: minX + dx, minY: minY + dy, maxX: maxX + dx, maxY: maxY + dy };
   }
 
   private bandBounds(a: Point, b: Point) {

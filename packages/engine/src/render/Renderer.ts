@@ -1,4 +1,4 @@
-import type { Element } from '@whiteboard/schema';
+import type { BinaryFileData, Element } from '@whiteboard/schema';
 import { getStroke } from 'perfect-freehand';
 import rough from 'roughjs';
 import type { RoughCanvas } from 'roughjs/bin/canvas';
@@ -6,6 +6,7 @@ import type { Bounds } from '../geometry/bounds';
 import { getElementsInRect } from '../scene/culling';
 import type { Scene } from '../scene/Scene';
 import { getTransformHandles, HANDLE_SCREEN_SIZE } from '../selection/transformHandles';
+import type { SnapGuide } from '../snapping/SnapEngine';
 import { fontString } from '../text/measure';
 import { RoughCache } from './roughCache';
 import type { Viewport } from './viewport';
@@ -18,6 +19,8 @@ export interface RendererOptions {
   getRubberBand(): Bounds | null;
   /** Element being edited in the DOM textarea — skipped by the canvas. */
   getEditingId(): string | null;
+  getSnapGuides(): readonly SnapGuide[] | null;
+  getFile(fileId: string): BinaryFileData | undefined;
 }
 
 const ACCENT = '#6965db';
@@ -43,6 +46,7 @@ export class Renderer {
   private dirty = { static: true, interactive: true, overlay: true };
   private rafId: number | null = null;
   private cache = new RoughCache();
+  private imageCache = new Map<string, HTMLImageElement | 'loading'>();
   private disposers: (() => void)[] = [];
   private observer: ResizeObserver;
   private width = 0;
@@ -194,12 +198,48 @@ export class Renderer {
       this.drawText(ctx, element);
     } else if (element.type === 'freedraw') {
       this.drawFreedraw(ctx, element);
+    } else if (element.type === 'frame') {
+      this.drawFrame(ctx, element);
+    } else if (element.type === 'image') {
+      this.drawImage(ctx, element);
     } else {
       for (const drawable of this.cache.get(element)) {
         layer.rough.draw(drawable);
       }
     }
     ctx.restore();
+  }
+
+  private drawFrame(ctx: CanvasRenderingContext2D, element: Element): void {
+    if (element.type !== 'frame') return;
+    const zoom = this.viewport.zoom;
+    ctx.strokeStyle = 'rgba(128, 128, 128, 0.7)';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.strokeRect(0, 0, element.width, element.height);
+    ctx.font = fontString(12 / zoom, 'normal');
+    ctx.fillStyle = 'rgba(128, 128, 128, 0.9)';
+    ctx.textBaseline = 'bottom';
+    ctx.textAlign = 'left';
+    ctx.fillText(element.name, 0, -6 / zoom);
+  }
+
+  private drawImage(ctx: CanvasRenderingContext2D, element: Element): void {
+    if (element.type !== 'image') return;
+    const cached = this.imageCache.get(element.fileId);
+    if (cached instanceof HTMLImageElement) {
+      ctx.drawImage(cached, 0, 0, element.width, element.height);
+      return;
+    }
+    if (cached === 'loading') return;
+    const file = this.options.getFile(element.fileId);
+    if (!file) return;
+    this.imageCache.set(element.fileId, 'loading');
+    const image = new Image();
+    image.onload = () => {
+      this.imageCache.set(element.fileId, image);
+      this.markDirty('static');
+    };
+    image.src = file.dataURL;
   }
 
   private drawFreedraw(ctx: CanvasRenderingContext2D, element: Element): void {
@@ -270,6 +310,26 @@ export class Renderer {
       } else {
         this.renderHandles(ctx, single, zoom);
       }
+    }
+
+    const snapGuides = this.options.getSnapGuides();
+    if (snapGuides) {
+      const rect = this.viewport.getVisibleSceneRect(this.width, this.height);
+      ctx.save();
+      ctx.strokeStyle = '#fa5252';
+      ctx.lineWidth = 1 / zoom;
+      ctx.beginPath();
+      for (const guide of snapGuides) {
+        if (guide.axis === 'vertical') {
+          ctx.moveTo(guide.position, rect.minY);
+          ctx.lineTo(guide.position, rect.maxY);
+        } else {
+          ctx.moveTo(rect.minX, guide.position);
+          ctx.lineTo(rect.maxX, guide.position);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
     }
 
     const band = this.options.getRubberBand();

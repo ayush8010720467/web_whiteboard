@@ -5,6 +5,7 @@ import type { History } from '../../history/History';
 import type { Viewport } from '../../render/viewport';
 import type { Scene } from '../../scene/Scene';
 import type { SelectionManager } from '../../selection/SelectionManager';
+import type { SnapGuide, SnapResult } from '../../snapping/SnapEngine';
 
 export interface EnginePointerEvent {
   scenePoint: Point;
@@ -32,6 +33,10 @@ export interface ToolContext {
   setDraft(elements: readonly Element[] | null): void;
   /** Rubber-band rectangle drawn on the overlay layer (null = none). */
   setRubberBand(bounds: Bounds | null): void;
+  /** Snap a dragged bbox; Editor supplies grid config. */
+  snap(moving: Bounds, excludeIds: ReadonlySet<string>): SnapResult;
+  /** Alignment guides drawn on the overlay layer (null = none). */
+  setSnapGuides(guides: readonly SnapGuide[] | null): void;
   /** Commit a finished element to the scene (records history, selects it). */
   commitElement(element: Element): void;
   /** Post-commit chrome behavior: select the element, return to select tool. */

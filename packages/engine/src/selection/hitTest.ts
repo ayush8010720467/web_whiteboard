@@ -73,6 +73,12 @@ export function hitTest(element: Element, point: Point, tolerance: number): bool
     case 'text':
       // Text hits anywhere on its bbox.
       return isInsidePolygon(local, rectOutline(element));
+    case 'image':
+      // Images hit anywhere on their bbox.
+      return isInsidePolygon(local, rectOutline(element));
+    case 'frame':
+      // Frames select by their border only — content stays clickable.
+      return distanceToPolygon(local, rectOutline(element)) <= tolerance;
     case 'freedraw': {
       const pad = tolerance + element.strokeWidth * 2;
       for (let i = 0; i < element.points.length - 1; i++) {

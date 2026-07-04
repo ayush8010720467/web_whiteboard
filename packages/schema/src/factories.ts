@@ -1,5 +1,6 @@
 import type { ElementBase } from './base';
 import { DEFAULT_ELEMENT_STYLES } from './defaults';
+import type { FrameElement, ImageElement } from './elements/containers';
 import { DEFAULT_STREAMLINE, type FreedrawElement } from './elements/freedraw';
 import { type LinearElement, pointsExtent } from './elements/linear';
 import type { DiamondElement, EllipseElement, RectangleElement } from './elements/shape';
@@ -97,6 +98,31 @@ export function createFreedraw(opts: CreateFreedrawOptions): FreedrawElement {
     pressures: opts.pressures ?? [],
     simulatePressure: opts.simulatePressure ?? true,
     streamline: DEFAULT_STREAMLINE,
+  };
+}
+
+export interface CreateFrameOptions extends CreateElementOptions {
+  name?: string;
+}
+
+export function createFrame(opts: CreateFrameOptions): FrameElement {
+  return {
+    ...baseProps({ ...opts, styles: { ...opts.styles, fillStyle: 'none' } }),
+    type: 'frame',
+    name: opts.name ?? 'Frame',
+  };
+}
+
+export interface CreateImageOptions extends CreateElementOptions {
+  fileId: string;
+}
+
+export function createImage(opts: CreateImageOptions): ImageElement {
+  return {
+    ...baseProps(opts),
+    type: 'image',
+    fileId: opts.fileId,
+    status: 'saved',
   };
 }
 

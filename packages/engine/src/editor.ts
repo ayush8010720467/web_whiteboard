@@ -1,9 +1,12 @@
 import {
+  type BinaryFileData,
+  createImage,
   createText,
   DEFAULT_ELEMENT_STYLES,
   DEFAULT_FONT_SIZE,
   DEFAULT_LINE_HEIGHT,
   type Element,
+  newFileId,
 } from '@whiteboard/schema';
 import { type Alignment, alignElements, distributeElements } from './geometry/align';
 import type { Bounds } from './geometry/bounds';
@@ -21,11 +24,13 @@ import { Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
 import { updateBoundArrows } from './scene/binding';
 import { getBoundText, layoutContainerText } from './scene/containerText';
+import { updateFrameMembership } from './scene/frames';
 import { groupElements, ungroupElements } from './scene/groups';
 import { Scene } from './scene/Scene';
 import { bringForward, bringToFront, sendBackward, sendToBack } from './scene/zorder';
 import { findBindableShape, hitTest } from './selection/hitTest';
 import { SelectionManager } from './selection/SelectionManager';
+import { type SnapGuide, snapMovingBounds } from './snapping/SnapEngine';
 import { createCanvasTextMeasurer, type TextMeasurer } from './text/measure';
 
 export type ToolId =
@@ -38,7 +43,8 @@ export type ToolId =
   | 'line'
   | 'text'
   | 'freedraw'
-  | 'eraser';
+  | 'eraser'
+  | 'frame';
 
 export type StyleProps = Pick<
   Element,
@@ -96,6 +102,8 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   '7': 'freedraw',
   e: 'eraser',
   '0': 'eraser',
+  f: 'frame',
+  '9': 'frame',
 };
 
 /**
@@ -119,10 +127,14 @@ export class Editor {
     text: new TextTool(),
     freedraw: new FreedrawTool(),
     eraser: new EraserTool(),
+    frame: new ShapeTool('frame'),
   };
   private activeToolId: ToolId = 'select';
   private draft: readonly Element[] | null = null;
   private rubberBand: Bounds | null = null;
+  private snapGuides: readonly SnapGuide[] | null = null;
+  /** Document-level binary payloads (images). */
+  readonly files = new Map<string, BinaryFileData>();
   private editingTextId: string | null = null;
   private measurer: TextMeasurer;
   private renderer: Renderer;
@@ -152,6 +164,8 @@ export class Editor {
       getSelectedElements: () => this.getSelectedElements(),
       getRubberBand: () => this.rubberBand,
       getEditingId: () => this.editingTextId,
+      getSnapGuides: () => this.snapGuides,
+      getFile: (fileId) => this.files.get(fileId),
     });
     this.toolContext = {
       scene: this.scene,
@@ -167,6 +181,18 @@ export class Editor {
         this.rubberBand = bounds;
         this.renderer.markDirty('overlay');
       },
+      snap: (moving, excludeIds) =>
+        snapMovingBounds(
+          this.scene,
+          excludeIds,
+          moving,
+          this.viewport.zoom,
+          this.gridEnabled ? 20 : null,
+        ),
+      setSnapGuides: (guides) => {
+        this.snapGuides = guides;
+        this.renderer.markDirty('overlay');
+      },
       commitElement: (element) => {
         this.scene.add(element);
         this.toolContext.onCommitted(element);
@@ -174,6 +200,12 @@ export class Editor {
       // Excalidraw behavior: newly drawn element is selected and the tool
       // returns to selection.
       onCommitted: (element) => {
+        // A new frame adopts whatever sits inside it.
+        if (element.type === 'frame') {
+          for (const el of this.scene.getVisibleElements()) {
+            if (el.id !== element.id) updateFrameMembership(this.scene, el.id);
+          }
+        }
         this.selection.set([element.id]);
         this.setTool('select');
       },
@@ -225,6 +257,43 @@ export class Editor {
     this.activeToolId = id;
     this.input.updateCursor();
     this.invalidateState();
+  }
+
+  /** Insert an image element (from paste/drop/picker) centered in the view. */
+  insertImage(dataURL: string, mimeType: string): void {
+    const image = new Image();
+    image.onload = () => {
+      const fileId = newFileId();
+      this.files.set(fileId, { mimeType, dataURL, created: Date.now() });
+      // Fit within ~60% of the viewport, centered.
+      const viewW = this.host.clientWidth / this.viewport.zoom;
+      const viewH = this.host.clientHeight / this.viewport.zoom;
+      const scale = Math.min(
+        1,
+        (viewW * 0.6) / image.naturalWidth,
+        (viewH * 0.6) / image.naturalHeight,
+      );
+      const width = image.naturalWidth * scale;
+      const height = image.naturalHeight * scale;
+      const center = this.viewport.screenToScene([
+        this.host.clientWidth / 2,
+        this.host.clientHeight / 2,
+      ]);
+      const element = createImage({
+        x: center[0] - width / 2,
+        y: center[1] - height / 2,
+        width,
+        height,
+        fileId,
+        index: this.scene.nextIndex(),
+      });
+      this.history.startBatch();
+      this.scene.add(element);
+      this.history.commitBatch();
+      this.selection.set([element.id]);
+      this.setTool('select');
+    };
+    image.src = dataURL;
   }
 
   // ── Text editing ────────────────────────────────────────────────

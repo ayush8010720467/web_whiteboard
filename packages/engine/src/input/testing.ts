@@ -15,6 +15,8 @@ export function createToolContext(scene: Scene): ToolContext {
     stickyStyles: { ...DEFAULT_ELEMENT_STYLES },
     setDraft: () => {},
     setRubberBand: () => {},
+    snap: () => ({ dx: 0, dy: 0, guides: [] }),
+    setSnapGuides: () => {},
     commitElement: (element) => scene.add(element),
     onCommitted: () => {},
     beginTextEdit: () => {},

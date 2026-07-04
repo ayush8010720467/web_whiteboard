@@ -2,18 +2,20 @@ import {
   type CreateElementOptions,
   createDiamond,
   createEllipse,
+  createFrame,
   createRectangle,
   type Element,
 } from '@whiteboard/schema';
 import type { Point } from '../../geometry/math';
 import type { EnginePointerEvent, Tool, ToolContext } from './Tool';
 
-export type ShapeKind = 'rectangle' | 'ellipse' | 'diamond';
+export type ShapeKind = 'rectangle' | 'ellipse' | 'diamond' | 'frame';
 
 const FACTORY: Record<ShapeKind, (opts: CreateElementOptions) => Element> = {
   rectangle: createRectangle,
   ellipse: createEllipse,
   diamond: createDiamond,
+  frame: createFrame,
 };
 
 /** Below this size (both dims) a drag is treated as an accidental click. */
