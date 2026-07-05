@@ -16,6 +16,8 @@ the Phase 1 editor MVP. The old vanilla-JS app lives untouched at `legacy/` (see
 - `pnpm lint` — Biome (NOT ESLint/Prettier)
 - `pnpm run ci` — full local CI parity
 - Filter one package: `pnpm turbo run test --filter=@whiteboard/engine`
+- `pnpm db:migrate` — apply `packages/db/migrations/*.sql` to `DATABASE_URL`
+  (default `postgres://localhost:5432/whiteboard_dev`)
 
 ## Architecture rules (load-bearing)
 
@@ -48,3 +50,7 @@ the Phase 1 editor MVP. The old vanilla-JS app lives untouched at `legacy/` (see
 - Before visual e2e assertions, wait for `document.fonts.ready` + one rAF — font swap
   reflow shifts the canvas origin sub-pixel otherwise.
 - `pnpm-workspace.yaml` has `allowBuilds` for esbuild (pnpm 11 build-script approval).
+- `packages/db` specs run against `TEST_DATABASE_URL` (default local `whiteboard_test`) and
+  **wipe that database**; they skip (not fail) when Postgres is unreachable. Spec files run
+  sequentially (`fileParallelism: false`) because they share one database. Migrations are
+  append-only — never edit an applied `.sql` file, add a new one.
