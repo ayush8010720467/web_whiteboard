@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Whiteboard — sketch together, ship faster</title>
+    <meta
+      name="description"
+      content="A hand-drawn collaborative whiteboard. Draw together in realtime, paint with real brushes, and let Claude generate your diagrams."
+    />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="nav">
+      <span class="logo">Whiteboard</span>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#ai">AI</a>
+        <a class="nav-cta" href="/app/" data-app-link>Open the app</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Ideas look better<br /><span class="squiggle">hand-drawn</span>.</h1>
+        <p class="tagline">
+          A free, collaborative whiteboard with a lovingly sketchy style.
+          Draw together in realtime — no signup, your board stays yours.
+        </p>
+        <div class="cta-row">
+          <a class="cta" href="/app/" data-app-link>Start drawing — it's free</a>
+          <a class="cta secondary" href="#ai">Let Claude draw it ↓</a>
+        </div>
+        <div class="hero-canvas" aria-hidden="true">
+          <canvas id="doodle" width="900" height="360"></canvas>
+        </div>
+      </section>
+
+      <section id="features" class="features">
+        <div class="card">
+          <span class="card-icon">👋</span>
+          <h3>Realtime together</h3>
+          <p>Share a link and co-draw instantly. Live cursors, per-person undo, no accounts needed.</p>
+        </div>
+        <div class="card">
+          <span class="card-icon">🎨</span>
+          <h3>Actually paint</h3>
+          <p>Marker, airbrush and chalk brushes with any color — from flowcharts to full illustrations.</p>
+        </div>
+        <div class="card">
+          <span class="card-icon">🔗</span>
+          <h3>Arrows that stick</h3>
+          <p>Connectors bind to shapes and follow them around. Move the box; the diagram stays true.</p>
+        </div>
+        <div class="card">
+          <span class="card-icon">💾</span>
+          <h3>Yours to keep</h3>
+          <p>Autosaves locally, exports to PNG, SVG and an open .whiteboard format. No lock-in.</p>
+        </div>
+      </section>
+
+      <section id="ai" class="ai">
+        <h2>Your AI co-artist</h2>
+        <p>
+          Connect Claude (or any MCP agent) and say
+          <em>“draw the auth flow for this repo”</em> — a hand-sketched diagram
+          appears on the shared board, live, while everyone watches.
+        </p>
+        <pre><code>claude mcp add whiteboard -- pnpm --filter @whiteboard/mcp-server dev</code></pre>
+      </section>
+    </main>
+
+    <footer>
+      <span>MIT licensed · built with a custom canvas engine</span>
+      <a href="https://github.com/ayush8010720467/web_whiteboard">GitHub</a>
+    </footer>
+  </body>
+</html>

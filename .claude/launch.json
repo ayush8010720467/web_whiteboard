@@ -4,8 +4,22 @@
     {
       "name": "web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@whiteboard/web", "dev"],
+      "runtimeArgs": [
+        "--filter",
+        "@whiteboard/web",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "landing",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@whiteboard/landing",
+        "dev"
+      ],
+      "port": 5174
     }
   ]
 }
