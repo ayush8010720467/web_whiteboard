@@ -88,6 +88,8 @@ export class FreedrawTool implements Tool {
   /** Hold still at the end of a stroke → snap it to a recognized shape. */
   private armHoldTimer(ctx: ToolContext): void {
     if (!ctx.isQuickShapeEnabled()) return;
+    // Painting brushes never snap — a paused airbrush pass is still painting.
+    if ((ctx.stickyStyles.brush ?? 'ink') !== 'ink') return;
     if (this.holdTimer) clearTimeout(this.holdTimer);
     this.holdTimer = setTimeout(() => {
       if (!this.active || this.points.length < 8) return;
@@ -126,13 +128,15 @@ export class FreedrawTool implements Tool {
     const first = points[0] ?? [0, 0];
     const rel = points.map((p) => [p[0] - first[0], p[1] - first[1]] as [number, number]);
     const normalized = normalizePoints(first[0], first[1], rel);
+    const { brush, ...styles } = ctx.stickyStyles;
     return createFreedraw({
       x: normalized.x,
       y: normalized.y,
       points: normalized.points,
       pressures,
       simulatePressure: this.pointerType !== 'pen',
-      styles: ctx.stickyStyles,
+      brush: brush ?? 'ink',
+      styles,
       index: ctx.scene.nextIndex(),
     });
   }

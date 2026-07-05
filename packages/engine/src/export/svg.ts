@@ -1,5 +1,6 @@
 import type { BinaryFileData, Element } from '@whiteboard/schema';
 import rough from 'roughjs';
+import { chalkScatter, stampPositions } from '../render/brush';
 import { freedrawOutline } from '../render/elementPainter';
 import { roughOptions } from '../render/roughOptions';
 import { fontString } from '../text/measure';
@@ -64,6 +65,36 @@ export function exportToSvg(
         break;
       }
       case 'freedraw': {
+        // Painting brushes approximate as stamped circles / stroked paths.
+        if (element.brush === 'marker') {
+          const d = `M${element.points.map((p) => `${(element.x + p[0]).toFixed(2)} ${(element.y + p[1]).toFixed(2)}`).join('L')}`;
+          group.push(
+            `<path d="${d}" stroke="${element.strokeColor}" stroke-width="${element.strokeWidth * 4}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+          );
+          break;
+        }
+        if (element.brush === 'airbrush' || element.brush === 'chalk') {
+          const size = element.strokeWidth * 2;
+          const stamps = stampPositions(
+            element.points.map((p) => [element.x + p[0], element.y + p[1]] as [number, number]),
+            Math.max(2, size * 0.5),
+            element.pressures,
+          );
+          for (const [i, stamp] of stamps.entries()) {
+            if (element.brush === 'airbrush') {
+              group.push(
+                `<circle cx="${stamp.point[0].toFixed(2)}" cy="${stamp.point[1].toFixed(2)}" r="${(size * 0.9).toFixed(2)}" fill="${element.strokeColor}" opacity="0.09"/>`,
+              );
+            } else {
+              for (const dab of chalkScatter(stamp.point, size, 6, element.seed + i * 7919)) {
+                group.push(
+                  `<circle cx="${dab.point[0].toFixed(2)}" cy="${dab.point[1].toFixed(2)}" r="${dab.radius.toFixed(2)}" fill="${element.strokeColor}" opacity="${dab.alpha.toFixed(2)}"/>`,
+                );
+              }
+            }
+          }
+          break;
+        }
         // Interior fill first (painting support), ink outline on top.
         if (element.backgroundColor !== 'transparent' && element.points.length > 2) {
           const d = `M${element.points.map((p) => `${(element.x + p[0]).toFixed(2)} ${(element.y + p[1]).toFixed(2)}`).join('L')}Z`;

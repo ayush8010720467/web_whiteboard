@@ -85,6 +85,7 @@ export interface CreateFreedrawOptions {
   points: [number, number][];
   pressures?: number[];
   simulatePressure?: boolean;
+  brush?: FreedrawElement['brush'];
   index?: string;
   styles?: Partial<typeof DEFAULT_ELEMENT_STYLES>;
 }
@@ -98,6 +99,7 @@ export function createFreedraw(opts: CreateFreedrawOptions): FreedrawElement {
     pressures: opts.pressures ?? [],
     simulatePressure: opts.simulatePressure ?? true,
     streamline: DEFAULT_STREAMLINE,
+    brush: opts.brush ?? 'ink',
   };
 }
 

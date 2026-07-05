@@ -10,7 +10,7 @@ const EMPTY_STATE: EditorStateSnapshot = {
   selectedCount: 0,
   canUndo: false,
   canRedo: false,
-  styles: { ...DEFAULT_ELEMENT_STYLES },
+  styles: { ...DEFAULT_ELEMENT_STYLES, brush: 'ink' },
   canGroup: false,
   canUngroup: false,
   editingTextId: null,

@@ -1,5 +1,6 @@
 import {
   type BinaryFileData,
+  type Brush,
   createImage,
   createText,
   DEFAULT_ELEMENT_STYLES,
@@ -62,7 +63,10 @@ export type StyleProps = Pick<
   | 'sloppiness'
   | 'edges'
   | 'opacity'
->;
+> & {
+  /** Painting brush — applies to freedraw elements only. */
+  brush: Brush;
+};
 
 /** Per-property value across the selection; 'mixed' when values differ. */
 export type StyleSummary = { [K in keyof StyleProps]: StyleProps[K] | 'mixed' };
@@ -579,7 +583,14 @@ export class Editor {
       this.history.startBatch();
       for (const id of this.selection.selectedIds) {
         const el = this.scene.get(id);
-        if (el && !el.locked) this.scene.mutate(id, patch);
+        if (!el || el.locked) continue;
+        // `brush` only exists on freedraw elements — never stamp it elsewhere.
+        if ('brush' in patch && el.type !== 'freedraw') {
+          const { brush, ...rest } = patch;
+          if (Object.keys(rest).length > 0) this.scene.mutate(id, rest);
+        } else {
+          this.scene.mutate(id, patch);
+        }
       }
       this.history.commitBatch();
     }
@@ -710,17 +721,20 @@ export class Editor {
       'sloppiness',
       'edges',
       'opacity',
+      'brush',
     ];
     const summary = {} as Record<keyof StyleProps, unknown>;
     if (selected.length === 0) {
       // No selection: the panel edits sticky styles for the next element.
       const sticky = this.toolContext.stickyStyles as Record<string, unknown>;
-      for (const key of keys) summary[key] = sticky[key] ?? DEFAULT_ELEMENT_STYLES[key];
+      const defaults = { ...DEFAULT_ELEMENT_STYLES, brush: 'ink' } as Record<string, unknown>;
+      for (const key of keys) summary[key] = sticky[key] ?? defaults[key];
       return summary as StyleSummary;
     }
     for (const key of keys) {
-      const first = selected[0]?.[key];
-      summary[key] = selected.every((el) => el[key] === first) ? first : 'mixed';
+      const read = (el: Element) => (el as Record<string, unknown>)[key];
+      const first = selected[0] ? read(selected[0]) : undefined;
+      summary[key] = selected.every((el) => read(el) === first) ? first : 'mixed';
     }
     return summary as StyleSummary;
   }

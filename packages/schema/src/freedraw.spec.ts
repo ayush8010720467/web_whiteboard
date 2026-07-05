@@ -39,3 +39,20 @@ describe('freedraw elements', () => {
     expect(el.pressures).toEqual([]);
   });
 });
+
+describe('brush types (painting)', () => {
+  it('defaults to ink and accepts painting brushes', () => {
+    const ink = createFreedraw({ x: 0, y: 0, points: [[0, 0]] });
+    expect(ink.brush).toBe('ink');
+    const air = createFreedraw({ x: 0, y: 0, points: [[0, 0]], brush: 'airbrush' });
+    expect(air.brush).toBe('airbrush');
+    expect(FreedrawElementSchema.parse(air)).toEqual(air);
+  });
+
+  it('documents saved before brushes existed still parse (default injected)', () => {
+    const el = createFreedraw({ x: 0, y: 0, points: [[0, 0]] });
+    const { brush, ...legacy } = el;
+    const parsed = FreedrawElementSchema.parse(legacy);
+    expect(parsed.brush).toBe('ink');
+  });
+});

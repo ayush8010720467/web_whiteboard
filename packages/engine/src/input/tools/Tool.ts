@@ -1,4 +1,4 @@
-import type { DEFAULT_ELEMENT_STYLES, Element } from '@whiteboard/schema';
+import type { Brush, DEFAULT_ELEMENT_STYLES, Element } from '@whiteboard/schema';
 import type { Bounds } from '../../geometry/bounds';
 import type { Point } from '../../geometry/math';
 import type { History } from '../../history/History';
@@ -28,7 +28,7 @@ export interface ToolContext {
   viewport: Viewport;
   selection: SelectionManager;
   history: History;
-  stickyStyles: Partial<typeof DEFAULT_ELEMENT_STYLES>;
+  stickyStyles: Partial<typeof DEFAULT_ELEMENT_STYLES> & { brush?: Brush };
   /** Elements drawn on the interactive layer while a gesture is in progress. */
   setDraft(elements: readonly Element[] | null): void;
   /** Rubber-band rectangle drawn on the overlay layer (null = none). */

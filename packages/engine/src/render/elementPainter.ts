@@ -2,6 +2,7 @@ import type { BinaryFileData, Element } from '@whiteboard/schema';
 import { getStroke } from 'perfect-freehand';
 import type { RoughCanvas } from 'roughjs/bin/canvas';
 import { fontString } from '../text/measure';
+import { renderBrushStroke } from './brush';
 import { RoughCache } from './roughCache';
 
 /**
@@ -78,6 +79,10 @@ export class ElementPainter {
 
   private drawFreedraw(ctx: CanvasRenderingContext2D, element: Element): void {
     if (element.type !== 'freedraw') return;
+    if (element.brush !== 'ink') {
+      renderBrushStroke(ctx, element);
+      return;
+    }
     // Painting support: a background color fills the stroke's interior
     // (the raw point polygon) underneath the ink — closed strokes become
     // solid shapes, like a brushed fill.

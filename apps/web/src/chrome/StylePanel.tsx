@@ -2,6 +2,12 @@ import type { Editor, StyleProps } from '@whiteboard/engine';
 import { BACKGROUND_COLORS, STROKE_COLORS } from '@whiteboard/tokens';
 import { useEditorState } from '../editor/useEditorState';
 
+const BRUSHES = [
+  { id: 'ink', label: 'Ink pen', icon: '✒️' },
+  { id: 'marker', label: 'Marker', icon: '🖊' },
+  { id: 'airbrush', label: 'Airbrush', icon: '💨' },
+  { id: 'chalk', label: 'Chalk', icon: '🌸' },
+] as const;
 const FILL_STYLES = ['hachure', 'cross-hatch', 'solid'] as const;
 const STROKE_WIDTHS = [
   { value: 1, label: 'Thin' },
@@ -38,6 +44,22 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
 
   return (
     <div className="style-panel" data-testid="style-panel">
+      {state.activeTool === 'freedraw' && (
+        <Row label="Brush">
+          {BRUSHES.map((brush) => (
+            <button
+              key={brush.id}
+              type="button"
+              className={`style-option${styles.brush === brush.id ? ' is-active' : ''}`}
+              aria-label={brush.label}
+              title={brush.label}
+              onClick={() => apply({ brush: brush.id })}
+            >
+              <span aria-hidden>{brush.icon}</span>
+            </button>
+          ))}
+        </Row>
+      )}
       <Row label="Stroke">
         {STROKE_COLORS.map((color) => (
           <button
@@ -98,7 +120,7 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
         <input
           type="range"
           min={1}
-          max={24}
+          max={64}
           step={0.5}
           aria-label="Brush size"
           value={typeof styles.strokeWidth === 'number' ? styles.strokeWidth : 2}
