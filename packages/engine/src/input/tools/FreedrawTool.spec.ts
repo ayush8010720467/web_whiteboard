@@ -29,6 +29,44 @@ describe('applyStreamline', () => {
   });
 });
 
+describe('FreedrawTool — stroke fidelity (the "pencil feels wrong" regression)', () => {
+  it('stores RAW points — a tight zigzag keeps its full amplitude', () => {
+    const scene = new Scene();
+    const ctx = createToolContext(scene);
+    const tool = new FreedrawTool();
+
+    tool.onPointerDown(pointerEvent([0, 0]), ctx);
+    for (let i = 1; i <= 20; i++) {
+      tool.onPointerMove(pointerEvent([i * 5, i % 2 ? 12 : -12]), ctx);
+    }
+    tool.onPointerUp(pointerEvent([100, -12]), ctx);
+
+    const [el] = scene.getVisibleElements();
+    if (!el || el.type !== 'freedraw') throw new Error('no freedraw element');
+    // Input alternates between +12 and −12 → stored height must be the full 24,
+    // not a smoothed-down fraction. Smoothing is a RENDER-time concern.
+    expect(el.height).toBeCloseTo(24, 5);
+  });
+
+  it('the committed stroke ends exactly at the pointer-up position', () => {
+    const scene = new Scene();
+    const ctx = createToolContext(scene);
+    const tool = new FreedrawTool();
+
+    tool.onPointerDown(pointerEvent([10, 10]), ctx);
+    tool.onPointerMove(pointerEvent([50, 40]), ctx);
+    tool.onPointerMove(pointerEvent([90, 70]), ctx);
+    tool.onPointerUp(pointerEvent([120, 90]), ctx);
+
+    const [el] = scene.getVisibleElements();
+    if (!el || el.type !== 'freedraw') throw new Error('no freedraw element');
+    const last = el.points[el.points.length - 1];
+    if (!last) throw new Error('no points');
+    expect(el.x + last[0]).toBeCloseTo(120);
+    expect(el.y + last[1]).toBeCloseTo(90);
+  });
+});
+
 describe('FreedrawTool', () => {
   it('drag commits a freedraw element with recorded points and pressures', () => {
     const scene = new Scene();

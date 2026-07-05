@@ -136,7 +136,10 @@ export function freedrawOutline(element: Element): number[][] {
     size: element.strokeWidth * 4,
     thinning: 0.6,
     smoothing: 0.5,
-    streamline: 0, // already stabilized at capture time
+    // Points are stored RAW; the element's stabilizer strength smooths here,
+    // non-destructively — detail strokes keep their geometry.
+    streamline: element.streamline,
     simulatePressure: element.simulatePressure,
+    last: true,
   });
 }

@@ -13,7 +13,13 @@ import type { EnginePointerEvent, Tool, ToolContext } from './Tool';
 const MIN_POINTS = 2;
 export const QUICKSHAPE_HOLD_MS = 650;
 
-/** Stabilizer: pull each new point toward the previous by `streamline`. */
+/**
+ * Stabilizer: pull each new point toward the previous by `streamline`.
+ * NOTE: no longer applied at capture time — destructive capture smoothing
+ * flattened tight zigzags to ~40% of their amplitude and made the stroke lag
+ * the cursor. Points are stored RAW; perfect-freehand smooths at render time
+ * via the element's `streamline` (non-destructive). Kept as a utility.
+ */
 export function applyStreamline(prev: Point, next: Point, streamline: number): Point {
   return [
     prev[0] + (next[0] - prev[0]) * (1 - streamline),
@@ -31,8 +37,6 @@ export class FreedrawTool implements Tool {
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private snapped: Element | null = null;
 
-  constructor(private streamline = 0.5) {}
-
   onPointerDown(e: EnginePointerEvent, ctx: ToolContext): void {
     this.active = true;
     this.snapped = null;
@@ -46,7 +50,7 @@ export class FreedrawTool implements Tool {
     if (!this.active) return;
     const prev = this.points[this.points.length - 1];
     if (!prev) return;
-    const next = applyStreamline(prev, e.scenePoint, this.streamline);
+    const next = e.scenePoint;
     // Ignore micro-movements (they'd defeat hold detection).
     if (Math.hypot(next[0] - prev[0], next[1] - prev[1]) < 0.5) return;
     this.snapped = null;
@@ -56,11 +60,18 @@ export class FreedrawTool implements Tool {
     this.armHoldTimer(ctx);
   }
 
-  onPointerUp(_e: EnginePointerEvent, ctx: ToolContext): void {
+  onPointerUp(e: EnginePointerEvent, ctx: ToolContext): void {
     if (!this.active) return;
     const snapped = this.snapped;
     const points = this.points;
     const pressures = this.pressures;
+    // Flush the release position so the stroke reaches exactly where the
+    // pointer let go (browsers often skip the final move event).
+    const last = points[points.length - 1];
+    if (last && Math.hypot(e.scenePoint[0] - last[0], e.scenePoint[1] - last[1]) > 0.01) {
+      points.push(e.scenePoint);
+      pressures.push(e.pressure || pressures[pressures.length - 1] || 0.5);
+    }
     this.reset(ctx);
     if (snapped) {
       ctx.commitElement(snapped);
