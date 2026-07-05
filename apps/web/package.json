@@ -14,7 +14,9 @@
     "@whiteboard/schema": "workspace:*",
     "@whiteboard/tokens": "workspace:*",
     "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "react-dom": "^19.2.7",
+    "y-websocket": "^3.0.0",
+    "yjs": "^13.6.31"
   },
   "devDependencies": {
     "@types/react": "^19.2.17",

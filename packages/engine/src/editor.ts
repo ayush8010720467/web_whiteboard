@@ -11,6 +11,8 @@ import {
   newFileId,
   type WhiteboardDocument,
 } from '@whiteboard/schema';
+import type { Doc as YDoc } from 'yjs';
+import { RecorderFanout, SyncBridge } from './collab/SyncBridge';
 import { exportBoundsOf, exportToPng } from './export/raster';
 import { exportToSvg } from './export/svg';
 import { type Alignment, alignElements, distributeElements } from './geometry/align';
@@ -27,7 +29,7 @@ import { TextTool } from './input/tools/TextTool';
 import type { Tool, ToolContext } from './input/tools/Tool';
 import { decodeClipboard, encodeClipboard } from './persistence/clipboard';
 import { loadDocumentIntoScene, sceneToDocument } from './persistence/document';
-import { Renderer } from './render/Renderer';
+import { type RemoteCursor, Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
 import { updateBoundArrows } from './scene/binding';
 import { getBoundText, layoutContainerText } from './scene/containerText';
@@ -162,6 +164,7 @@ export class Editor {
   private snapshot: EditorStateSnapshot | null = null;
   private gridEnabled = true;
   private quickShapeOn = true;
+  private remoteCursors: readonly RemoteCursor[] = [];
   private disposers: (() => void)[] = [];
   private persistenceKey: string | null;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -192,6 +195,7 @@ export class Editor {
       getEditingId: () => this.editingTextId,
       getSnapGuides: () => this.snapGuides,
       getFile: (fileId) => this.files.get(fileId),
+      getRemoteCursors: () => this.remoteCursors,
     });
     this.toolContext = {
       scene: this.scene,
@@ -667,6 +671,20 @@ export class Editor {
     this.history.redo();
     this.pruneSelection();
     this.invalidateState();
+  }
+
+  // ── Collaboration ───────────────────────────────────────────────
+
+  /** Join a shared document: local edits sync out, remote edits stream in. */
+  attachSync(doc: YDoc): void {
+    const bridge = new SyncBridge(this.scene, doc);
+    this.scene.setRecorder(new RecorderFanout(this.history, bridge));
+  }
+
+  /** Remote collaborator cursors, drawn on the overlay. */
+  setRemoteCursors(cursors: readonly RemoteCursor[]): void {
+    this.remoteCursors = cursors;
+    this.renderer.markDirty('overlay');
   }
 
   setQuickShapeEnabled(enabled: boolean): void {

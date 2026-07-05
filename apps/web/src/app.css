@@ -247,6 +247,27 @@ body {
   caret-color: var(--ui-accent);
 }
 
+.share-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 11;
+  padding: 8px 16px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--ui-accent);
+  border: none;
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-shadow-panel);
+  cursor: pointer;
+}
+
+.share-button:hover {
+  filter: brightness(1.08);
+}
+
 .main-menu {
   position: absolute;
   top: 12px;

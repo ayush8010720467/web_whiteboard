@@ -1,3 +1,4 @@
+export * from './collab/SyncBridge';
 export * from './editor';
 export * from './geometry/align';
 export * from './geometry/bounds';
@@ -15,6 +16,7 @@ export * from './input/tools/PanTool';
 export * from './input/tools/SelectionTool';
 export * from './input/tools/ShapeTool';
 export * from './input/tools/Tool';
+export type { RemoteCursor } from './render/Renderer';
 export * from './render/roughCache';
 export * from './render/roughOptions';
 export * from './render/viewport';

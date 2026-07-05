@@ -15,6 +15,7 @@
     "@whiteboard/tokens": "workspace:*",
     "perfect-freehand": "^1.2.3",
     "roughjs": "^4.6.6",
+    "yjs": "^13.6.31",
     "zod": "^4.4.3"
   },
   "devDependencies": {

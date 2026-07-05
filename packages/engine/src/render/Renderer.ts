@@ -9,6 +9,14 @@ import type { SnapGuide } from '../snapping/SnapEngine';
 import { ElementPainter } from './elementPainter';
 import type { Viewport } from './viewport';
 
+export interface RemoteCursor {
+  clientId: number;
+  name: string;
+  color: string;
+  /** Scene coords. */
+  point: [number, number];
+}
+
 export interface RendererOptions {
   getDraft(): readonly Element[] | null;
   isGridEnabled(): boolean;
@@ -19,6 +27,7 @@ export interface RendererOptions {
   getEditingId(): string | null;
   getSnapGuides(): readonly SnapGuide[] | null;
   getFile(fileId: string): BinaryFileData | undefined;
+  getRemoteCursors(): readonly RemoteCursor[];
 }
 
 const ACCENT = '#6965db';
@@ -229,6 +238,32 @@ export class Renderer {
         }
       }
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // Remote collaborator cursors: pointer triangle + name tag.
+    for (const cursor of this.options.getRemoteCursors()) {
+      const [x, y] = cursor.point;
+      const s = 1 / zoom;
+      ctx.save();
+      ctx.fillStyle = cursor.color;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 12 * s, y + 4 * s);
+      ctx.lineTo(x + 5 * s, y + 5 * s);
+      ctx.lineTo(x + 4 * s, y + 12 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = `${11 * s}px sans-serif`;
+      const label = cursor.name;
+      const width = ctx.measureText(label).width;
+      ctx.globalAlpha = 0.9;
+      ctx.fillRect(x + 10 * s, y + 14 * s, width + 10 * s, 16 * s);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, x + 15 * s, y + 22 * s);
       ctx.restore();
     }
 

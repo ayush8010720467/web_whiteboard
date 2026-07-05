@@ -83,6 +83,24 @@ export class Scene {
     return next;
   }
 
+  /**
+   * Run mutations with recorder AND reactor detached — used when applying
+   * REMOTE changes: they must not enter local undo, and reactive invariants
+   * were already applied (and synced) on the originating client.
+   */
+  applySilently(fn: () => void): void {
+    const recorder = this.recorder;
+    const reactor = this.reactor;
+    this.recorder = null;
+    this.reactor = null;
+    try {
+      fn();
+    } finally {
+      this.recorder = recorder;
+      this.reactor = reactor;
+    }
+  }
+
   /** Replace all content (document load) — bypasses the recorder. */
   replaceAll(elements: readonly Element[]): void {
     const recorder = this.recorder;

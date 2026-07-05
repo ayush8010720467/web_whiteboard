@@ -7,6 +7,7 @@ import { StylePanel } from '../chrome/StylePanel';
 import { Toolbar } from '../chrome/Toolbar';
 import { ZoomControls } from '../chrome/ZoomControls';
 import { TextEditorOverlay } from './TextEditorOverlay';
+import { roomFromHash, shareCurrentBoard, useCollab } from './useCollab';
 
 function demoElements() {
   const rect = createRectangle({
@@ -28,11 +29,17 @@ function demoElements() {
 export function EditorCanvas() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const collab = useCollab(editor);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const instance = new Editor(host, { initialElements: demoElements() });
+    const room = roomFromHash();
+    const instance = new Editor(host, {
+      // Rooms persist under their own key; scratch keeps its own board.
+      persistenceKey: room ? `whiteboard.room.${room}` : undefined,
+      initialElements: room ? [] : demoElements(),
+    });
     setEditor(instance);
     if (import.meta.env.DEV) {
       // e2e test hook — dev server only, never in production builds.
@@ -49,6 +56,14 @@ export function EditorCanvas() {
       <div ref={hostRef} className="engine-host" data-testid="engine-host" />
       <TextEditorOverlay editor={editor} />
       <MainMenu editor={editor} />
+      <button
+        type="button"
+        className="share-button"
+        data-testid="share-button"
+        onClick={() => shareCurrentBoard()}
+      >
+        {collab.room ? `🟢 Live · ${collab.peerCount + 1} here` : 'Share'}
+      </button>
       <Toolbar editor={editor} />
       <StylePanel editor={editor} />
       <ZoomControls editor={editor} />

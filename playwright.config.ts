@@ -20,9 +20,16 @@ export default defineConfig({
       use: { ...devices['Desktop Safari'] },
     },
   ],
-  webServer: {
-    command: 'pnpm --filter @whiteboard/web dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'pnpm --filter @whiteboard/web dev',
+      url: 'http://localhost:5173',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'pnpm --filter @whiteboard/sync dev',
+      url: 'http://localhost:8081/health',
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });
