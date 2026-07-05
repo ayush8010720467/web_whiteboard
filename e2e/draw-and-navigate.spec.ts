@@ -116,6 +116,12 @@ test('drawn scene renders deterministically after reseeding (visual)', async ({ 
   // Mask UI chrome — its size changes as tools are added; only canvas pixels matter.
   await expect(page.getByTestId('engine-host')).toHaveScreenshot('drawn-scene.png', {
     maxDiffPixels: 100,
-    mask: [page.locator('.toolbar'), page.locator('.zoom-controls'), page.locator('.style-panel')],
+    mask: [
+      page.locator('.toolbar'),
+      page.locator('.zoom-controls'),
+      page.locator('.style-panel'),
+      page.locator('.main-menu'),
+      page.locator('.share-button'),
+    ],
   });
 });
