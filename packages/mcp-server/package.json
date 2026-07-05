@@ -1,0 +1,34 @@
+{
+  "name": "@whiteboard/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "whiteboard-mcp": "./src/server.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@whiteboard/diagram-engine": "workspace:*",
+    "@whiteboard/engine": "workspace:*",
+    "@whiteboard/schema": "workspace:*",
+    "ws": "^8.21.0",
+    "y-websocket": "^3.0.0",
+    "yjs": "^13.6.31",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.0",
+    "@types/ws": "^8.18.1",
+    "@whiteboard/sync": "workspace:*",
+    "tsx": "^4.23.0",
+    "vitest": "^4.1.9"
+  }
+}
