@@ -28,6 +28,8 @@ export interface RendererOptions {
   getSnapGuides(): readonly SnapGuide[] | null;
   getFile(fileId: string): BinaryFileData | undefined;
   getRemoteCursors(): readonly RemoteCursor[];
+  /** Live pixels for paint layers. */
+  getRasterCanvas(element: Element): HTMLCanvasElement | null;
 }
 
 const ACCENT = '#6965db';
@@ -72,6 +74,7 @@ export class Renderer {
     this.painter = new ElementPainter(
       (fileId) => this.options.getFile(fileId),
       () => this.markDirty('static'),
+      (element) => this.options.getRasterCanvas(element),
     );
     this.disposers.push(
       scene.onChange(() => {

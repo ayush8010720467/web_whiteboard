@@ -1,7 +1,9 @@
 import {
   type BinaryFileData,
+  type BlendMode,
   type Brush,
   createImage,
+  createPaintLayer,
   createText,
   DEFAULT_ELEMENT_STYLES,
   DEFAULT_FONT_SIZE,
@@ -22,6 +24,7 @@ import { InputManager } from './input/InputManager';
 import { EraserTool } from './input/tools/EraserTool';
 import { FreedrawTool } from './input/tools/FreedrawTool';
 import { LinearTool } from './input/tools/LinearTool';
+import { PaintTool } from './input/tools/PaintTool';
 import { PanTool } from './input/tools/PanTool';
 import { SelectionTool } from './input/tools/SelectionTool';
 import { ShapeTool } from './input/tools/ShapeTool';
@@ -29,6 +32,8 @@ import { TextTool } from './input/tools/TextTool';
 import type { Tool, ToolContext } from './input/tools/Tool';
 import { decodeClipboard, encodeClipboard } from './persistence/clipboard';
 import { loadDocumentIntoScene, sceneToDocument } from './persistence/document';
+import type { Symmetry } from './raster/paintStroke';
+import { RasterLayerStore } from './raster/RasterLayerStore';
 import { type RemoteCursor, Renderer } from './render/Renderer';
 import { Viewport } from './render/viewport';
 import { updateBoundArrows } from './scene/binding';
@@ -53,7 +58,8 @@ export type ToolId =
   | 'text'
   | 'freedraw'
   | 'eraser'
-  | 'frame';
+  | 'frame'
+  | 'paint';
 
 export type StyleProps = Pick<
   Element,
@@ -90,6 +96,19 @@ export interface EditorStateSnapshot {
   editingTextId: string | null;
   /** Hold-at-end shape snapping for the pen. */
   quickShapeEnabled: boolean;
+  /** Paint layers in z-order (bottom → top). */
+  paintLayers: readonly PaintLayerInfo[];
+  activePaintLayerId: string | null;
+  paintSymmetry: Symmetry;
+  paintEraseMode: boolean;
+}
+
+export interface PaintLayerInfo {
+  id: string;
+  name: string;
+  hidden: boolean;
+  blendMode: BlendMode;
+  opacity: number;
 }
 
 export interface EditorOptions {
@@ -124,6 +143,7 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   '0': 'eraser',
   f: 'frame',
   '9': 'frame',
+  b: 'paint',
 };
 
 /**
@@ -148,6 +168,7 @@ export class Editor {
     freedraw: new FreedrawTool(),
     eraser: new EraserTool(),
     frame: new ShapeTool('frame'),
+    paint: new PaintTool(),
   };
   private activeToolId: ToolId = 'select';
   private draft: readonly Element[] | null = null;
@@ -165,6 +186,11 @@ export class Editor {
   private gridEnabled = true;
   private quickShapeOn = true;
   private remoteCursors: readonly RemoteCursor[] = [];
+  /** Runtime pixels for paint layers (persisted as PNG snapshots on save). */
+  readonly rasterStore = new RasterLayerStore();
+  private activePaintLayerId: string | null = null;
+  private paintSymmetry: Symmetry = 'none';
+  private paintEraseMode = false;
   private disposers: (() => void)[] = [];
   private persistenceKey: string | null;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -176,6 +202,8 @@ export class Editor {
   ) {
     this.measurer = createCanvasTextMeasurer();
     this.history = new History(this.scene);
+    this.history.rasterApplier = (layerId, snapshot) => this.applyRasterSnapshot(layerId, snapshot);
+    this.rasterStore.onRestored = () => this.renderer?.markDirty('static');
     this.persistenceKey =
       options.persistenceKey === undefined ? DEFAULT_PERSISTENCE_KEY : options.persistenceKey;
     if (!this.restoreFromStorage()) {
@@ -196,6 +224,8 @@ export class Editor {
       getSnapGuides: () => this.snapGuides,
       getFile: (fileId) => this.files.get(fileId),
       getRemoteCursors: () => this.remoteCursors,
+      getRasterCanvas: (element) =>
+        element.type === 'paintlayer' ? this.rasterStore.acquire(element).canvas : null,
     });
     this.toolContext = {
       scene: this.scene,
@@ -241,6 +271,14 @@ export class Editor {
       },
       beginTextEdit: (point) => this.beginTextEditAt(point),
       isQuickShapeEnabled: () => this.quickShapeOn,
+      raster: {
+        store: this.rasterStore,
+        ensureActiveLayer: () => this.ensureActivePaintLayer(),
+        getSymmetry: () => this.paintSymmetry,
+        isEraseMode: () => this.paintEraseMode,
+        applySnapshot: (layerId, snapshot) => this.applyRasterSnapshot(layerId, snapshot),
+        notifyPainted: () => this.renderer.markDirty('static'),
+      },
       requestRender: () => this.renderer.markDirty('interactive'),
     };
     // Reactive invariants (same history batch as the triggering mutation):
@@ -312,6 +350,7 @@ export class Editor {
   // ── Persistence & export ───────────────────────────────────────
 
   toDocument(): WhiteboardDocument {
+    this.syncPaintSnapshots();
     return sceneToDocument(this.scene, this.files, {
       viewBackgroundColor: '#ffffff',
       gridEnabled: this.gridEnabled,
@@ -326,6 +365,7 @@ export class Editor {
     for (const [fileId, file] of Object.entries(doc.files)) {
       this.files.set(fileId, file);
     }
+    this.restorePaintSnapshots();
     this.gridEnabled = doc.appState.gridEnabled;
     this.selection.clear();
     this.history.clear();
@@ -334,10 +374,12 @@ export class Editor {
   }
 
   async exportPNG(scale = 2): Promise<string | null> {
+    this.syncPaintSnapshots();
     return exportToPng([...this.scene.getVisibleElements()], this.files, { scale });
   }
 
   exportSVG(): string | null {
+    this.syncPaintSnapshots();
     return exportToSvg([...this.scene.getVisibleElements()], this.files);
   }
 
@@ -390,6 +432,7 @@ export class Editor {
       for (const [fileId, file] of Object.entries(doc.files)) {
         this.files.set(fileId, file);
       }
+      this.restorePaintSnapshots();
       this.gridEnabled = doc.appState.gridEnabled;
       return true;
     } catch {
@@ -673,6 +716,110 @@ export class Editor {
     this.invalidateState();
   }
 
+  // ── Painting ────────────────────────────────────────────────────
+
+  /** Active layer if alive, else newest layer, else a fresh viewport-sized one. */
+  ensureActivePaintLayer(): Element | null {
+    const active = this.activePaintLayerId ? this.scene.get(this.activePaintLayerId) : undefined;
+    if (active && active.type === 'paintlayer' && !active.isDeleted && !active.hidden) {
+      return active;
+    }
+    const layers = this.scene
+      .getVisibleElements()
+      .filter((el) => el.type === 'paintlayer' && !el.hidden);
+    const newest = layers[layers.length - 1];
+    if (newest) {
+      this.activePaintLayerId = newest.id;
+      this.invalidateState();
+      return newest;
+    }
+    return this.addPaintLayer();
+  }
+
+  /** New paint layer covering the current viewport, on top, active. */
+  addPaintLayer(): Element {
+    const rect = this.viewport.getVisibleSceneRect(this.host.clientWidth, this.host.clientHeight);
+    const count = this.scene.getVisibleElements().filter((el) => el.type === 'paintlayer').length;
+    const layer = createPaintLayer({
+      x: rect.minX,
+      y: rect.minY,
+      width: rect.maxX - rect.minX,
+      height: rect.maxY - rect.minY,
+      name: `Layer ${count + 1}`,
+      index: this.scene.nextIndex(),
+    });
+    this.history.startBatch();
+    this.scene.add(layer);
+    this.history.commitBatch();
+    this.activePaintLayerId = layer.id;
+    this.invalidateState();
+    return layer;
+  }
+
+  setActivePaintLayer(id: string): void {
+    this.activePaintLayerId = id;
+    this.invalidateState();
+  }
+
+  setPaintSymmetry(symmetry: Symmetry): void {
+    this.paintSymmetry = symmetry;
+    this.invalidateState();
+  }
+
+  setPaintEraseMode(erase: boolean): void {
+    this.paintEraseMode = erase;
+    this.invalidateState();
+  }
+
+  setLayerHidden(id: string, hidden: boolean): void {
+    this.history.startBatch();
+    this.scene.mutate(id, { hidden });
+    this.history.commitBatch();
+    this.renderer.markDirty('static');
+  }
+
+  setLayerBlendMode(id: string, blendMode: BlendMode): void {
+    this.history.startBatch();
+    this.scene.mutate(id, { blendMode });
+    this.history.commitBatch();
+    this.renderer.markDirty('static');
+  }
+
+  private applyRasterSnapshot(layerId: string, snapshot: string | null): void {
+    const element = this.scene.get(layerId);
+    if (!element || element.type !== 'paintlayer') return;
+    if (snapshot === null) {
+      const backing = this.rasterStore.acquire(element);
+      backing.ctx.clearRect(0, 0, backing.canvas.width, backing.canvas.height);
+      this.renderer.markDirty('static');
+      return;
+    }
+    this.rasterStore.restore(layerId, element, snapshot);
+  }
+
+  /** Flush layer pixels into the files map so save/export include them. */
+  private syncPaintSnapshots(): void {
+    this.scene.applySilently(() => {
+      for (const element of this.scene.getVisibleElements()) {
+        if (element.type !== 'paintlayer') continue;
+        const snapshot = this.rasterStore.snapshot(element.id);
+        if (!snapshot) continue;
+        const fileId = element.fileId ?? newFileId();
+        this.files.set(fileId, { mimeType: 'image/png', dataURL: snapshot, created: Date.now() });
+        if (element.fileId !== fileId) this.scene.mutate(element.id, { fileId });
+      }
+    });
+  }
+
+  /** Load layer pixels back from the files map after a document load. */
+  private restorePaintSnapshots(): void {
+    for (const element of this.scene.getVisibleElements()) {
+      if (element.type !== 'paintlayer' || !element.fileId) continue;
+      const file = this.files.get(element.fileId);
+      if (file) this.rasterStore.restore(element.id, element, file.dataURL);
+    }
+  }
+
   // ── Collaboration ───────────────────────────────────────────────
 
   /** Join a shared document: local edits sync out, remote edits stream in. */
@@ -724,6 +871,23 @@ export class Editor {
         canUngroup: selected.some((el) => el.groupIds.length > 0),
         editingTextId: this.editingTextId,
         quickShapeEnabled: this.quickShapeOn,
+        paintLayers: this.scene
+          .getVisibleElements()
+          .filter((el) => el.type === 'paintlayer')
+          .map((el) =>
+            el.type === 'paintlayer'
+              ? {
+                  id: el.id,
+                  name: el.name,
+                  hidden: el.hidden,
+                  blendMode: el.blendMode,
+                  opacity: el.opacity,
+                }
+              : { id: el.id, name: '', hidden: false, blendMode: 'normal' as const, opacity: 100 },
+          ),
+        activePaintLayerId: this.activePaintLayerId,
+        paintSymmetry: this.paintSymmetry,
+        paintEraseMode: this.paintEraseMode,
       };
     }
     return this.snapshot;

@@ -1,5 +1,6 @@
 import { DEFAULT_ELEMENT_STYLES } from '@whiteboard/schema';
 import { History } from '../history/History';
+import { RasterLayerStore } from '../raster/RasterLayerStore';
 import { Viewport } from '../render/viewport';
 import type { Scene } from '../scene/Scene';
 import { SelectionManager } from '../selection/SelectionManager';
@@ -21,6 +22,16 @@ export function createToolContext(scene: Scene): ToolContext {
     onCommitted: () => {},
     beginTextEdit: () => {},
     isQuickShapeEnabled: () => true,
+    raster: {
+      store: new RasterLayerStore(() => {
+        throw new Error('no canvas in headless tests');
+      }),
+      ensureActiveLayer: () => null,
+      getSymmetry: () => 'none',
+      isEraseMode: () => false,
+      applySnapshot: () => {},
+      notifyPainted: () => {},
+    },
     requestRender: () => {},
   };
 }

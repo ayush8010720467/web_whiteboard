@@ -19,6 +19,13 @@ export class History implements SceneRecorder {
   private redoStack: Batch[] = [];
   private activeBatch: Batch | null = null;
   private suspended = false;
+  /** Applies a raster snapshot to a paint layer (set by the Editor). */
+  rasterApplier: ((layerId: string, snapshot: string | null) => void) | null = null;
+
+  /** Record a completed paint stroke (its own batch unless one is open). */
+  recordRaster(layerId: string, before: string | null, after: string | null): void {
+    this.record({ kind: 'raster', layerId, before, after });
+  }
 
   constructor(private scene: Scene) {
     scene.setRecorder(this);
@@ -96,7 +103,9 @@ export class History implements SceneRecorder {
       // keep the earliest `before`, extend `after`.
       const last = batch.ops[batch.ops.length - 1];
       if (last && last.kind === 'update' && last.id === id) {
-        last.after = { ...last.after, ...after };
+        // Same-element patches always share the element's concrete type — the
+        // spread of two Partials of a 9-member union defeats TS, not us.
+        last.after = { ...last.after, ...after } as Partial<Element>;
         for (const key of Object.keys(before) as (keyof Element)[]) {
           if (!(key in last.before)) {
             (last.before as Record<string, unknown>)[key] = before[key];
@@ -138,6 +147,9 @@ export class History implements SceneRecorder {
             break;
           case 'update':
             this.scene.mutate(op.id, op.after);
+            break;
+          case 'raster':
+            this.rasterApplier?.(op.layerId, op.after);
             break;
         }
       }

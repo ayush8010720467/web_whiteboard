@@ -16,6 +16,8 @@ export class ElementPainter {
   constructor(
     private getFile: (fileId: string) => BinaryFileData | undefined,
     private onImageLoaded?: () => void,
+    /** Runtime pixels for paint layers (live editor passes its store). */
+    private getRasterCanvas?: (element: Element) => HTMLCanvasElement | null,
   ) {}
 
   retainOnly(aliveIds: ReadonlySet<string>): void {
@@ -49,6 +51,9 @@ export class ElementPainter {
         return;
       case 'image':
         this.drawImage(ctx, element);
+        return;
+      case 'paintlayer':
+        this.drawPaintLayer(ctx, element);
         return;
       default:
         for (const drawable of this.cache.get(element)) {
@@ -123,6 +128,34 @@ export class ElementPainter {
     ctx.textBaseline = 'bottom';
     ctx.textAlign = 'left';
     ctx.fillText(element.name, 0, -6);
+  }
+
+  private drawPaintLayer(ctx: CanvasRenderingContext2D, element: Element): void {
+    if (element.type !== 'paintlayer' || element.hidden) return;
+    // Live pixels first; exports without a store fall back to the snapshot.
+    const live = this.getRasterCanvas?.(element);
+    ctx.globalCompositeOperation =
+      element.blendMode === 'normal' ? 'source-over' : element.blendMode;
+    if (live) {
+      ctx.drawImage(live, 0, 0, element.width, element.height);
+    } else if (element.fileId) {
+      const file = this.getFile(element.fileId);
+      if (file) {
+        const cached = this.imageCache.get(element.fileId);
+        if (cached instanceof HTMLImageElement) {
+          ctx.drawImage(cached, 0, 0, element.width, element.height);
+        } else if (cached !== 'loading') {
+          this.imageCache.set(element.fileId, 'loading');
+          const image = new Image();
+          image.onload = () => {
+            this.imageCache.set(element.fileId as string, image);
+            this.onImageLoaded?.();
+          };
+          image.src = file.dataURL;
+        }
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   private drawImage(ctx: CanvasRenderingContext2D, element: Element): void {

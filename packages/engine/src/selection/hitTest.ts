@@ -76,6 +76,10 @@ export function hitTest(element: Element, point: Point, tolerance: number): bool
     case 'image':
       // Images hit anywhere on their bbox.
       return isInsidePolygon(local, rectOutline(element));
+    case 'paintlayer':
+      // Paint layers select by their border (like frames) so painting and
+      // selecting content on top stay unobstructed.
+      return distanceToPolygon(local, rectOutline(element)) <= tolerance;
     case 'frame':
       // Frames select by their border only — content stays clickable.
       return distanceToPolygon(local, rectOutline(element)) <= tolerance;

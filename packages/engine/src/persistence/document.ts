@@ -15,9 +15,16 @@ export function sceneToDocument(
   const elements = [...scene.getVisibleElements()];
   const referencedFiles: Record<string, BinaryFileData> = {};
   for (const element of elements) {
-    if (element.type !== 'image') continue;
-    const file = files.get(element.fileId);
-    if (file) referencedFiles[element.fileId] = file;
+    // Images and paint-layer snapshots both keep binaries in the files map.
+    const fileId =
+      element.type === 'image'
+        ? element.fileId
+        : element.type === 'paintlayer'
+          ? element.fileId
+          : null;
+    if (!fileId) continue;
+    const file = files.get(fileId);
+    if (file) referencedFiles[fileId] = file;
   }
   return createDocument({ elements, appState, files: referencedFiles });
 }

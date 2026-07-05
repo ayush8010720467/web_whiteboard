@@ -359,6 +359,68 @@ body {
   padding: 2px 6px;
 }
 
+.layer-panel {
+  position: absolute;
+  top: 64px;
+  right: 12px;
+  width: 230px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--ui-panel-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-shadow-panel);
+  z-index: 10;
+  max-height: 50%;
+  overflow-y: auto;
+}
+
+.layer-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid transparent;
+}
+
+.layer-row.is-active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+.layer-name {
+  flex: 1;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.layer-row select {
+  font-size: 11px;
+  max-width: 78px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+}
+
 .zoom-controls {
   position: absolute;
   bottom: 12px;

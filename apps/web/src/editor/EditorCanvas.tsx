@@ -2,6 +2,7 @@ import { Editor } from '@whiteboard/engine';
 import { createRectangle } from '@whiteboard/schema';
 import { useEffect, useRef, useState } from 'react';
 import { HelpDialog } from '../chrome/HelpDialog';
+import { LayerPanel } from '../chrome/LayerPanel';
 import { MainMenu } from '../chrome/MainMenu';
 import { StylePanel } from '../chrome/StylePanel';
 import { Toolbar } from '../chrome/Toolbar';
@@ -66,6 +67,7 @@ export function EditorCanvas() {
       </button>
       <Toolbar editor={editor} />
       <StylePanel editor={editor} />
+      <LayerPanel editor={editor} />
       <ZoomControls editor={editor} />
       <HelpDialog />
     </div>

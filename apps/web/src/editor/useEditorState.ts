@@ -15,6 +15,10 @@ const EMPTY_STATE: EditorStateSnapshot = {
   canUngroup: false,
   editingTextId: null,
   quickShapeEnabled: true,
+  paintLayers: [],
+  activePaintLayerId: null,
+  paintSymmetry: 'none',
+  paintEraseMode: false,
 };
 
 /** Subscribe React chrome to the engine's cached state snapshot. */

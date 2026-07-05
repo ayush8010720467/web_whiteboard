@@ -36,6 +36,7 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
     'arrow',
     'line',
     'freedraw',
+    'paint',
   ].includes(state.activeTool);
   if (!drawingToolActive && state.selectedCount === 0) return null;
 
@@ -44,7 +45,7 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
 
   return (
     <div className="style-panel" data-testid="style-panel">
-      {state.activeTool === 'freedraw' && (
+      {(state.activeTool === 'freedraw' || state.activeTool === 'paint') && (
         <Row label="Brush">
           {BRUSHES.map((brush) => (
             <button
@@ -188,6 +189,35 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
           onChange={(e) => apply({ opacity: Number(e.target.value) })}
         />
       </Row>
+      {state.activeTool === 'paint' && (
+        <>
+          <Row label="Mode">
+            <label className="style-check">
+              <input
+                type="checkbox"
+                aria-label="Erase mode"
+                checked={state.paintEraseMode}
+                onChange={(e) => editor?.setPaintEraseMode(e.target.checked)}
+              />
+              Erase
+            </label>
+          </Row>
+          <Row label="Symmetry">
+            {(['none', 'vertical', 'horizontal'] as const).map((symmetry) => (
+              <button
+                key={symmetry}
+                type="button"
+                className={`style-option${state.paintSymmetry === symmetry ? ' is-active' : ''}`}
+                aria-label={`Symmetry ${symmetry}`}
+                title={symmetry}
+                onClick={() => editor?.setPaintSymmetry(symmetry)}
+              >
+                {symmetry === 'none' ? '∅' : symmetry === 'vertical' ? '⇔' : '⇕'}
+              </button>
+            ))}
+          </Row>
+        </>
+      )}
       {state.activeTool === 'freedraw' && (
         <Row label="Pen">
           <label className="style-check">

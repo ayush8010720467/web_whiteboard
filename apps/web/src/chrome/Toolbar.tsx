@@ -11,6 +11,7 @@ const TOOLS: { id: ToolId; label: string; icon: string; shortcut: string }[] = [
   { id: 'arrow', label: 'Arrow', icon: '→', shortcut: 'A' },
   { id: 'line', label: 'Line', icon: '╱', shortcut: 'L' },
   { id: 'freedraw', label: 'Draw', icon: '✏️', shortcut: 'P' },
+  { id: 'paint', label: 'Paint', icon: '🖌', shortcut: 'B' },
   { id: 'text', label: 'Text', icon: 'T', shortcut: 'T' },
   { id: 'frame', label: 'Frame', icon: '⬚', shortcut: 'F' },
   { id: 'eraser', label: 'Eraser', icon: '◱', shortcut: 'E' },

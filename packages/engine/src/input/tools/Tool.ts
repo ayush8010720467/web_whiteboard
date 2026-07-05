@@ -2,6 +2,8 @@ import type { Brush, DEFAULT_ELEMENT_STYLES, Element } from '@whiteboard/schema'
 import type { Bounds } from '../../geometry/bounds';
 import type { Point } from '../../geometry/math';
 import type { History } from '../../history/History';
+import type { Symmetry } from '../../raster/paintStroke';
+import type { RasterLayerStore } from '../../raster/RasterLayerStore';
 import type { Viewport } from '../../render/viewport';
 import type { Scene } from '../../scene/Scene';
 import type { SelectionManager } from '../../selection/SelectionManager';
@@ -45,7 +47,21 @@ export interface ToolContext {
   beginTextEdit(point: Point): void;
   /** Hold-at-end shape snapping for the pen (user-toggleable). */
   isQuickShapeEnabled(): boolean;
+  /** Raster painting facade (paint layers, symmetry, erase mode). */
+  raster: RasterFacade;
   requestRender(): void;
+}
+
+export interface RasterFacade {
+  store: RasterLayerStore;
+  /** The active paint layer, creating one over the viewport if none exists. */
+  ensureActiveLayer(): Element | null;
+  getSymmetry(): Symmetry;
+  isEraseMode(): boolean;
+  /** Restore a snapshot (stroke cancel); null clears the layer. */
+  applySnapshot(layerId: string, snapshot: string | null): void;
+  /** Pixels changed — recomposite the static canvas. */
+  notifyPainted(): void;
 }
 
 export interface Tool {

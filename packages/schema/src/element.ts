@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { FrameElementSchema, ImageElementSchema } from './elements/containers';
 import { FreedrawElementSchema } from './elements/freedraw';
 import { LinearElementSchema } from './elements/linear';
+import { PaintLayerElementSchema } from './elements/paintlayer';
 import {
   DiamondElementSchema,
   EllipseElementSchema,
@@ -22,6 +23,7 @@ export const ElementSchema = z.discriminatedUnion('type', [
   FreedrawElementSchema,
   FrameElementSchema,
   ImageElementSchema,
+  PaintLayerElementSchema,
 ]);
 
 export type Element = z.infer<typeof ElementSchema>;

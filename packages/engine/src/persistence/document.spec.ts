@@ -1,9 +1,20 @@
-import { createRectangle, createText } from '@whiteboard/schema';
+import { createPaintLayer, createRectangle, createText } from '@whiteboard/schema';
 import { describe, expect, it } from 'vitest';
 import { Scene } from '../scene/Scene';
 import { loadDocumentIntoScene, sceneToDocument } from './document';
 
 describe('scene ⇄ document', () => {
+  it('paint layer snapshots are included in document files', () => {
+    const scene = new Scene();
+    const layer = { ...createPaintLayer({ x: 0, y: 0, width: 10, height: 10 }), fileId: 'snap' };
+    scene.add(layer);
+    const files = new Map([
+      ['snap', { mimeType: 'image/png', dataURL: 'data:image/png;base64,AA==', created: 1 }],
+    ]);
+    const doc = sceneToDocument(scene, files, { viewBackgroundColor: '#fff', gridEnabled: true });
+    expect(Object.keys(doc.files)).toEqual(['snap']);
+  });
+
   it('round-trips elements deep-equal (tombstones stripped)', () => {
     const scene = new Scene();
     const a = createRectangle({ x: 0, y: 0, width: 10, height: 10, index: scene.nextIndex() });

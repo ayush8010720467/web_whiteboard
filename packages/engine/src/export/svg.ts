@@ -137,6 +137,16 @@ export function exportToSvg(
         }
         break;
       }
+      case 'paintlayer': {
+        if (element.hidden || !element.fileId) break;
+        const file = files.get(element.fileId);
+        if (file) {
+          group.push(
+            `<image x="${element.x}" y="${element.y}" width="${element.width}" height="${element.height}" href="${file.dataURL}"/>`,
+          );
+        }
+        break;
+      }
       case 'frame': {
         group.push(
           `<rect x="${element.x}" y="${element.y}" width="${element.width}" height="${element.height}" stroke="rgba(128,128,128,0.7)" fill="none"/>`,

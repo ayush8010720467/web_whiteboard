@@ -5,6 +5,7 @@ export * from './element';
 export * from './elements/containers';
 export * from './elements/freedraw';
 export * from './elements/linear';
+export * from './elements/paintlayer';
 export * from './elements/shape';
 export * from './elements/text';
 export * from './factories';

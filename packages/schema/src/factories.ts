@@ -3,6 +3,7 @@ import { DEFAULT_ELEMENT_STYLES } from './defaults';
 import type { FrameElement, ImageElement } from './elements/containers';
 import { DEFAULT_STREAMLINE, type FreedrawElement } from './elements/freedraw';
 import { type LinearElement, pointsExtent } from './elements/linear';
+import type { PaintLayerElement } from './elements/paintlayer';
 import type { DiamondElement, EllipseElement, RectangleElement } from './elements/shape';
 import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, type TextElement } from './elements/text';
 import { newElementId, newNonce, newSeed } from './ids';
@@ -125,6 +126,21 @@ export function createImage(opts: CreateImageOptions): ImageElement {
     type: 'image',
     fileId: opts.fileId,
     status: 'saved',
+  };
+}
+
+export interface CreatePaintLayerOptions extends CreateElementOptions {
+  name?: string;
+}
+
+export function createPaintLayer(opts: CreatePaintLayerOptions): PaintLayerElement {
+  return {
+    ...baseProps({ ...opts, styles: { ...opts.styles, fillStyle: 'none' } }),
+    type: 'paintlayer',
+    name: opts.name ?? 'Layer',
+    blendMode: 'normal',
+    hidden: false,
+    fileId: null,
   };
 }
 
