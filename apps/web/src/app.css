@@ -178,6 +178,38 @@ body {
   outline-offset: 1px;
 }
 
+.swatch-custom {
+  appearance: none;
+  -webkit-appearance: none;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+.swatch-custom::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+.swatch-custom::-webkit-color-swatch {
+  border: none;
+  border-radius: 4px;
+}
+
+.style-value {
+  font-size: 11px;
+  color: var(--ui-text-muted);
+  min-width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.style-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
 .style-option {
   min-width: 26px;
   height: 26px;

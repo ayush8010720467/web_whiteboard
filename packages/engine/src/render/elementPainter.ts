@@ -78,6 +78,22 @@ export class ElementPainter {
 
   private drawFreedraw(ctx: CanvasRenderingContext2D, element: Element): void {
     if (element.type !== 'freedraw') return;
+    // Painting support: a background color fills the stroke's interior
+    // (the raw point polygon) underneath the ink — closed strokes become
+    // solid shapes, like a brushed fill.
+    if (element.backgroundColor !== 'transparent' && element.points.length > 2) {
+      const interior = new Path2D();
+      const start = element.points[0];
+      if (start) {
+        interior.moveTo(start[0], start[1]);
+        for (const [x, y] of element.points.slice(1)) {
+          interior.lineTo(x, y);
+        }
+        interior.closePath();
+        ctx.fillStyle = element.backgroundColor;
+        ctx.fill(interior);
+      }
+    }
     const outline = freedrawOutline(element);
     if (outline.length === 0) return;
     const path = new Path2D();

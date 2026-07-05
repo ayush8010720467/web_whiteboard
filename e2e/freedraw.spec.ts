@@ -82,3 +82,41 @@ test('eraser removes strokes; undo restores them in one step', async ({ page }) 
   await page.keyboard.press('ControlOrMeta+z');
   expect(await elementTypes(page)).toContain('freedraw');
 });
+
+test('painting: custom color + fill makes closed strokes solid; hold-to-snap can be disabled', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Draw' }).click();
+
+  // Turn off QuickShape from the pen options and pick a custom fill.
+  await page.getByLabel('Snap held strokes to shapes').uncheck();
+  await page.getByLabel('Custom background color').fill('#2f9e44');
+  await page.getByLabel('Custom stroke color').fill('#0b7285');
+
+  // Trace a circle and HOLD past the old snap threshold — must stay ink.
+  await page.mouse.move(600 + 60, 400);
+  await page.mouse.down();
+  for (let i = 1; i <= 30; i++) {
+    const a = (i / 30) * Math.PI * 2;
+    await page.mouse.move(600 + 60 * Math.cos(a), 400 + 60 * Math.sin(a));
+  }
+  await page.waitForTimeout(900);
+  await page.mouse.up();
+
+  const el = await page.evaluate(() => {
+    const found = window.__whiteboardEditor.scene
+      .getVisibleElements()
+      .find((e) => e.type === 'freedraw');
+    return found && found.type === 'freedraw'
+      ? { backgroundColor: found.backgroundColor, strokeColor: found.strokeColor }
+      : null;
+  });
+  expect(el).not.toBeNull(); // stayed freedraw despite the hold
+  expect(el?.backgroundColor).toBe('#2f9e44');
+  expect(el?.strokeColor).toBe('#0b7285');
+
+  // The fill actually reaches the SVG output (render parity is unit-tested).
+  const svg = await page.evaluate(() => window.__whiteboardEditor.exportSVG());
+  expect(svg).toContain('fill="#2f9e44"');
+});

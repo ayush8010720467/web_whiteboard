@@ -87,6 +87,7 @@ export class FreedrawTool implements Tool {
 
   /** Hold still at the end of a stroke → snap it to a recognized shape. */
   private armHoldTimer(ctx: ToolContext): void {
+    if (!ctx.isQuickShapeEnabled()) return;
     if (this.holdTimer) clearTimeout(this.holdTimer);
     this.holdTimer = setTimeout(() => {
       if (!this.active || this.points.length < 8) return;

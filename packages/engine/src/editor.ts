@@ -82,6 +82,8 @@ export interface EditorStateSnapshot {
   canUngroup: boolean;
   /** Text element currently being edited in the DOM overlay. */
   editingTextId: string | null;
+  /** Hold-at-end shape snapping for the pen. */
+  quickShapeEnabled: boolean;
 }
 
 export interface EditorOptions {
@@ -155,6 +157,7 @@ export class Editor {
   private listeners = new Set<() => void>();
   private snapshot: EditorStateSnapshot | null = null;
   private gridEnabled = true;
+  private quickShapeOn = true;
   private disposers: (() => void)[] = [];
   private persistenceKey: string | null;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -229,6 +232,7 @@ export class Editor {
         this.setTool('select');
       },
       beginTextEdit: (point) => this.beginTextEditAt(point),
+      isQuickShapeEnabled: () => this.quickShapeOn,
       requestRender: () => this.renderer.markDirty('interactive'),
     };
     // Reactive invariants (same history batch as the triggering mutation):
@@ -654,6 +658,12 @@ export class Editor {
     this.invalidateState();
   }
 
+  setQuickShapeEnabled(enabled: boolean): void {
+    if (enabled === this.quickShapeOn) return;
+    this.quickShapeOn = enabled;
+    this.invalidateState();
+  }
+
   setGridEnabled(enabled: boolean): void {
     if (enabled === this.gridEnabled) return;
     this.gridEnabled = enabled;
@@ -684,6 +694,7 @@ export class Editor {
         canGroup: selected.length >= 2,
         canUngroup: selected.some((el) => el.groupIds.length > 0),
         editingTextId: this.editingTextId,
+        quickShapeEnabled: this.quickShapeOn,
       };
     }
     return this.snapshot;

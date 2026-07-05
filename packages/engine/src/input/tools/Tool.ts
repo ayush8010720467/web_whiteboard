@@ -43,6 +43,8 @@ export interface ToolContext {
   onCommitted(element: Element): void;
   /** Open the DOM text editor at a scene point (creates or edits text). */
   beginTextEdit(point: Point): void;
+  /** Hold-at-end shape snapping for the pen (user-toggleable). */
+  isQuickShapeEnabled(): boolean;
   requestRender(): void;
 }
 

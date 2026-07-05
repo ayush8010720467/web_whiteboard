@@ -14,6 +14,7 @@ const EMPTY_STATE: EditorStateSnapshot = {
   canGroup: false,
   canUngroup: false,
   editingTextId: null,
+  quickShapeEnabled: true,
 };
 
 /** Subscribe React chrome to the engine's cached state snapshot. */

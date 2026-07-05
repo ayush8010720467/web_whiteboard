@@ -29,6 +29,26 @@ describe('applyStreamline', () => {
   });
 });
 
+describe('FreedrawTool — QuickShape gating', () => {
+  it('does not snap when QuickShape is disabled in the context', async () => {
+    const scene = new Scene();
+    const ctx = { ...createToolContext(scene), isQuickShapeEnabled: () => false };
+    const tool = new FreedrawTool();
+
+    // Trace a near-perfect circle, then hold past the snap threshold.
+    tool.onPointerDown(pointerEvent([60, 0]), ctx);
+    for (let i = 1; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      tool.onPointerMove(pointerEvent([60 * Math.cos(a), 60 * Math.sin(a)]), ctx);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    tool.onPointerUp(pointerEvent([60, 0]), ctx);
+
+    const [el] = scene.getVisibleElements();
+    expect(el?.type).toBe('freedraw'); // stays ink — no ellipse conversion
+  });
+});
+
 describe('FreedrawTool — stroke fidelity (the "pencil feels wrong" regression)', () => {
   it('stores RAW points — a tight zigzag keeps its full amplitude', () => {
     const scene = new Scene();

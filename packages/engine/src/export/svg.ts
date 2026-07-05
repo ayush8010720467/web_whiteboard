@@ -64,6 +64,11 @@ export function exportToSvg(
         break;
       }
       case 'freedraw': {
+        // Interior fill first (painting support), ink outline on top.
+        if (element.backgroundColor !== 'transparent' && element.points.length > 2) {
+          const d = `M${element.points.map((p) => `${(element.x + p[0]).toFixed(2)} ${(element.y + p[1]).toFixed(2)}`).join('L')}Z`;
+          group.push(`<path d="${d}" fill="${element.backgroundColor}"/>`);
+        }
         const outline = freedrawOutline(element);
         if (outline.length > 0) {
           const d = `M${outline.map((p) => `${(element.x + (p[0] ?? 0)).toFixed(2)} ${(element.y + (p[1] ?? 0)).toFixed(2)}`).join('L')}Z`;

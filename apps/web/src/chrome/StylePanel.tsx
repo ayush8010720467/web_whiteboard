@@ -49,6 +49,13 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
             onClick={() => apply({ strokeColor: color })}
           />
         ))}
+        <input
+          type="color"
+          className="swatch swatch-custom"
+          aria-label="Custom stroke color"
+          value={typeof styles.strokeColor === 'string' ? styles.strokeColor : '#1e1e1e'}
+          onChange={(e) => apply({ strokeColor: e.target.value })}
+        />
       </Row>
       <Row label="Background">
         {BACKGROUND_COLORS.map((color) => (
@@ -61,6 +68,17 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
             onClick={() => apply({ backgroundColor: color })}
           />
         ))}
+        <input
+          type="color"
+          className="swatch swatch-custom"
+          aria-label="Custom background color"
+          value={
+            typeof styles.backgroundColor === 'string' && styles.backgroundColor !== 'transparent'
+              ? styles.backgroundColor
+              : '#ffffff'
+          }
+          onChange={(e) => apply({ backgroundColor: e.target.value })}
+        />
       </Row>
       <Row label="Fill">
         {FILL_STYLES.map((fill) => (
@@ -75,6 +93,20 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
             {fill === 'hachure' ? '▨' : fill === 'cross-hatch' ? '▩' : '■'}
           </button>
         ))}
+      </Row>
+      <Row label="Brush size">
+        <input
+          type="range"
+          min={1}
+          max={24}
+          step={0.5}
+          aria-label="Brush size"
+          value={typeof styles.strokeWidth === 'number' ? styles.strokeWidth : 2}
+          onChange={(e) => apply({ strokeWidth: Number(e.target.value) })}
+        />
+        <span className="style-value">
+          {typeof styles.strokeWidth === 'number' ? styles.strokeWidth : '—'}
+        </span>
       </Row>
       <Row label="Stroke width">
         {STROKE_WIDTHS.map(({ value, label }) => (
@@ -134,6 +166,19 @@ export function StylePanel({ editor }: { editor: Editor | null }) {
           onChange={(e) => apply({ opacity: Number(e.target.value) })}
         />
       </Row>
+      {state.activeTool === 'freedraw' && (
+        <Row label="Pen">
+          <label className="style-check">
+            <input
+              type="checkbox"
+              aria-label="Snap held strokes to shapes"
+              checked={state.quickShapeEnabled}
+              onChange={(e) => editor?.setQuickShapeEnabled(e.target.checked)}
+            />
+            Hold-to-snap shapes
+          </label>
+        </Row>
+      )}
 
       {state.selectedCount > 0 && (
         <>

@@ -20,6 +20,7 @@ export function createToolContext(scene: Scene): ToolContext {
     commitElement: (element) => scene.add(element),
     onCommitted: () => {},
     beginTextEdit: () => {},
+    isQuickShapeEnabled: () => true,
     requestRender: () => {},
   };
 }
