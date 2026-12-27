@@ -45,7 +45,7 @@ const GRID_COLOR = 'rgba(128, 128, 128, 0.18)';
 
 /**
  * Three stacked canvases:
- *   static      committed elements + grid — redraws only when scene/viewport change
+ *   static      committed elements + grid, with local updates for live paint
  *   interactive in-progress gesture (tool draft) — redraws while dirty
  *   overlay     selection chrome, guides (from M2)
  * A single rAF loop runs only while something is dirty (render-on-change).
@@ -53,6 +53,8 @@ const GRID_COLOR = 'rgba(128, 128, 128, 0.18)';
 export class Renderer {
   private layers: { static: Layer; interactive: Layer; overlay: Layer };
   private dirty = { static: true, interactive: true, overlay: true };
+  private paintRegion: Bounds | null = null;
+  private paintBase: { layer: Layer; top: Element; canClip: boolean } | null = null;
   private rafId: number | null = null;
   private painter: ElementPainter;
   private disposers: (() => void)[] = [];
@@ -93,7 +95,28 @@ export class Renderer {
   }
 
   markDirty(layer: keyof typeof this.dirty): void {
+    if (layer === 'static') this.paintRegion = null;
     this.dirty[layer] = true;
+    this.schedule();
+  }
+
+  /** Merge pointer samples until the next frame. A full redraw always wins. */
+  markPaintDirty(layer: Element, bounds: Bounds | null): void {
+    if (this.dirty.static) return;
+    // A layer with content above it requires a full ordered composite.
+    if (!bounds || this.paintBase?.top !== layer) {
+      this.markDirty('static');
+      return;
+    }
+    const region = this.paintRegion;
+    this.paintRegion = region
+      ? {
+          minX: Math.min(region.minX, bounds.minX),
+          minY: Math.min(region.minY, bounds.minY),
+          maxX: Math.max(region.maxX, bounds.maxX),
+          maxY: Math.max(region.maxY, bounds.maxY),
+        }
+      : bounds;
     this.schedule();
   }
 
@@ -104,14 +127,16 @@ export class Renderer {
     for (const layer of Object.values(this.layers)) layer.canvas.remove();
   }
 
-  private createLayer(zIndex: number): Layer {
+  private createLayer(zIndex?: number): Layer {
     const canvas = document.createElement('canvas');
-    canvas.style.position = 'absolute';
-    canvas.style.inset = '0';
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.zIndex = String(zIndex);
-    this.host.appendChild(canvas);
+    if (zIndex !== undefined) {
+      canvas.style.position = 'absolute';
+      canvas.style.inset = '0';
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.style.zIndex = String(zIndex);
+      this.host.appendChild(canvas);
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2d context unavailable');
     return { canvas, ctx, rough: rough.canvas(canvas) };
@@ -140,9 +165,11 @@ export class Renderer {
   }
 
   private renderFrame(): void {
-    if (this.dirty.static) {
+    if (this.dirty.static || this.paintRegion) {
+      const region = this.paintRegion;
       this.dirty.static = false;
-      this.renderStatic();
+      this.paintRegion = null;
+      this.renderStatic(region);
     }
     if (this.dirty.interactive) {
       this.dirty.interactive = false;
@@ -172,16 +199,66 @@ export class Renderer {
     layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
   }
 
-  private renderStatic(): void {
+  private clearPaintRegion(ctx: CanvasRenderingContext2D, region: Bounds): void {
+    // Clip and clear on device-pixel boundaries to avoid blending a second
+    // time over partially cleared pixels at fractional zoom or DPR.
+    const dpr = window.devicePixelRatio || 1;
+    const [left, top] = this.viewport.sceneToScreen([region.minX, region.minY]);
+    const [right, bottom] = this.viewport.sceneToScreen([region.maxX, region.maxY]);
+    const x = Math.floor(left * dpr) - 1;
+    const y = Math.floor(top * dpr) - 1;
+    const width = Math.ceil(right * dpr) + 1 - x;
+    const height = Math.ceil(bottom * dpr) + 1 - y;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(x, y, width, height);
+    ctx.clip();
+    ctx.clearRect(x, y, width, height);
+  }
+
+  private renderStatic(region: Bounds | null): void {
     const layer = this.layers.static;
+    if (!region) this.renderBase();
+    if (!this.paintBase) return;
+    layer.ctx.save();
+    if (region && this.paintBase.canClip) this.clearPaintRegion(layer.ctx, region);
+    else this.clearLayer(layer);
+    layer.ctx.drawImage(this.paintBase.layer.canvas, 0, 0);
+    this.applySceneTransform(layer.ctx);
+    this.drawElement(layer, this.paintBase.top);
+    layer.ctx.restore();
+  }
+
+  /** Cache the scene under a topmost paint layer to reveal it when erasing or blending. */
+  private renderBase(): void {
+    const visibleRect = this.viewport.getVisibleSceneRect(this.width, this.height);
+    const visible = getElementsInRect(this.scene, visibleRect);
+    const top = visible.at(-1);
+    let layer = this.layers.static;
+    if (top?.type === 'paintlayer' && !top.hidden && top.angle === 0) {
+      const base = this.paintBase?.layer ?? this.createLayer();
+      const { width, height } = layer.canvas;
+      if (base.canvas.width !== width) base.canvas.width = width;
+      if (base.canvas.height !== height) base.canvas.height = height;
+      // At fractional scale, clipping can change drawImage's interpolation.
+      // Still reuse the cached scene, but composite the two full bitmaps.
+      const backing = this.options.getRasterCanvas(top);
+      const scale = this.viewport.zoom * (window.devicePixelRatio || 1);
+      const canClip =
+        !!backing &&
+        Number.isInteger((top.width * scale) / backing.width) &&
+        Number.isInteger((top.height * scale) / backing.height);
+      this.paintBase = { layer: base, top, canClip };
+      layer = base;
+    } else {
+      this.paintBase = null;
+    }
     this.clearLayer(layer);
     this.applySceneTransform(layer.ctx);
     if (this.options.isGridEnabled()) this.renderGrid(layer.ctx);
-    const visibleRect = this.viewport.getVisibleSceneRect(this.width, this.height);
-    const visible = getElementsInRect(this.scene, visibleRect);
     const editingId = this.options.getEditingId();
     for (const element of visible) {
-      if (element.id === editingId) continue;
+      if (element.id === editingId || element === this.paintBase?.top) continue;
       this.drawElement(layer, element);
     }
     this.painter.retainOnly(new Set(this.scene.getVisibleElements().map((e) => e.id)));

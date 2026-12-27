@@ -277,7 +277,7 @@ export class Editor {
         getSymmetry: () => this.paintSymmetry,
         isEraseMode: () => this.paintEraseMode,
         applySnapshot: (layerId, snapshot) => this.applyRasterSnapshot(layerId, snapshot),
-        notifyPainted: () => this.renderer.markDirty('static'),
+        notifyPainted: (layer, bounds) => this.renderer.markPaintDirty(layer, bounds),
       },
       requestRender: () => this.renderer.markDirty('interactive'),
     };

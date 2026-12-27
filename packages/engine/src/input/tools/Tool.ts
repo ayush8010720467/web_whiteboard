@@ -60,8 +60,8 @@ export interface RasterFacade {
   isEraseMode(): boolean;
   /** Restore a snapshot (stroke cancel); null clears the layer. */
   applySnapshot(layerId: string, snapshot: string | null): void;
-  /** Pixels changed — recomposite the static canvas. */
-  notifyPainted(): void;
+  /** Recompose changed pixels in scene coordinates, or the full canvas for null. */
+  notifyPainted(layer: Element, bounds: Bounds | null): void;
 }
 
 export interface Tool {
