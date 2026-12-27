@@ -51,6 +51,46 @@ test('activating paint auto-creates a layer; strokes land as pixels', async ({ p
   expect(await alphaAt(page, 500, 400)).toBeGreaterThan(0);
 });
 
+test('live paint redraws locally and matches the committed frame', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Paint', exact: true }).click();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const editor = window.__whiteboardEditor;
+    editor.rasterStore.acquire(editor.addPaintLayer());
+    editor.toDocument(); // Assign the layer's fileId before measuring live redraws.
+  });
+  await page.mouse.move(450, 400);
+  await page.mouse.down();
+  const canvas = page.locator('.engine-host canvas').first();
+  const frame = () =>
+    canvas.evaluate(async (c: HTMLCanvasElement) => {
+      await new Promise(requestAnimationFrame);
+      return c.toDataURL();
+    });
+  const initial = await frame();
+  const areas = await canvas.evaluateHandle((c: HTMLCanvasElement) => {
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('missing static canvas context');
+    const clear = ctx.clearRect.bind(ctx);
+    const cleared: number[] = [];
+    ctx.clearRect = (x, y, w, h) => {
+      cleared.push((w * h) / (c.width * c.height));
+      clear(x, y, w, h);
+    };
+    return cleared;
+  });
+  await page.mouse.move(560, 400, { steps: 3 });
+  const live = await frame();
+  const fractions = await areas.jsonValue();
+  expect(fractions.length).toBeGreaterThan(0);
+  expect(Math.max(...fractions)).toBeLessThan(0.1);
+  expect(live).not.toBe(initial);
+
+  await page.mouse.up();
+  expect(await frame()).toBe(live);
+});
+
 test('raster undo restores the blank layer; redo repaints', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Paint', exact: true }).click();

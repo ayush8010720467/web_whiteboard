@@ -1,5 +1,5 @@
 import type { Point } from '../../geometry/math';
-import { stampDab, strokeStamps } from '../../raster/paintStroke';
+import { paintBounds, stampDab, strokeStamps } from '../../raster/paintStroke';
 import type { EnginePointerEvent, Tool, ToolContext } from './Tool';
 
 /** Hardness per brush preset — the brush row doubles as a paint-brush picker. */
@@ -84,7 +84,11 @@ export class PaintTool implements Tool {
     }
     this.last = point;
     this.lastPressure = pressure;
-    ctx.raster.notifyPainted();
+    // For rotated layers, fall back to the full scene transform.
+    ctx.raster.notifyPainted(
+      element,
+      element.angle === 0 ? paintBounds(stamps, size, element, backing.canvas) : null,
+    );
   }
 
   private reset(): void {

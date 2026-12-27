@@ -1,7 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { strokeStamps } from './paintStroke';
+import { paintBounds, strokeStamps } from './paintStroke';
 
 const layer = { x: 100, y: 100, width: 400, height: 300 };
+
+describe('paintBounds', () => {
+  it('returns no region for an empty segment', () => {
+    expect(paintBounds([], 20, layer, layer)).toBeNull();
+  });
+
+  it('includes pressure, mirrored dabs and a pixel of image filtering on each side', () => {
+    const stamps = strokeStamps(
+      [
+        [150, 200],
+        [150, 220],
+      ],
+      [0, 1],
+      { size: 20, symmetry: 'vertical' },
+      layer,
+    );
+    expect(paintBounds(stamps, 20, layer, layer)).toEqual({
+      minX: 134,
+      minY: 194,
+      maxX: 466,
+      maxY: 236,
+    });
+  });
+
+  it('maps backing pixels to scene coordinates when a layer is scaled', () => {
+    const stamps = [{ point: [50, 40] as [number, number], pressure: 0.5 }];
+    const backing = { width: 200, height: 100 };
+    expect(paintBounds(stamps, 10, layer, backing)).toEqual({
+      minX: 188,
+      minY: 202,
+      maxX: 212,
+      maxY: 238,
+    });
+  });
+});
 
 describe('strokeStamps', () => {
   it('converts scene points to layer-local stamps at size-based spacing', () => {

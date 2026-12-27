@@ -1,3 +1,4 @@
+import type { Bounds } from '../geometry/bounds';
 import type { Point } from '../geometry/math';
 import { type Stamp, stampPositions } from '../render/brush';
 
@@ -63,13 +64,49 @@ export interface BrushPixelParams {
   erase: boolean;
 }
 
+function dabRadius(stamp: Stamp, size: number): number {
+  return Math.max(0.5, (size / 2) * (0.5 + stamp.pressure));
+}
+
+/** Scene area touched by a segment on an unrotated layer, including mirrored dabs. */
+export function paintBounds(
+  stamps: readonly Stamp[],
+  size: number,
+  layer: LayerRegion,
+  backing: Pick<LayerRegion, 'width' | 'height'>,
+): Bounds | null {
+  if (!stamps.length) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const stamp of stamps) {
+    const [x, y] = stamp.point;
+    const radius = dabRadius(stamp, size);
+    minX = Math.min(minX, x - radius);
+    minY = Math.min(minY, y - radius);
+    maxX = Math.max(maxX, x + radius);
+    maxY = Math.max(maxY, y + radius);
+  }
+  // drawImage scales backing pixels to the layer. Allow one extra source
+  // pixel around the affected texels for bilinear filtering at high zoom.
+  const sx = layer.width / backing.width;
+  const sy = layer.height / backing.height;
+  return {
+    minX: layer.x + (Math.floor(minX) - 1) * sx,
+    minY: layer.y + (Math.floor(minY) - 1) * sy,
+    maxX: layer.x + (Math.ceil(maxX) + 1) * sx,
+    maxY: layer.y + (Math.ceil(maxY) + 1) * sy,
+  };
+}
+
 /** Stamp a dab onto a layer context (browser-only). */
 export function stampDab(
   ctx: CanvasRenderingContext2D,
   stamp: Stamp,
   params: BrushPixelParams,
 ): void {
-  const radius = Math.max(0.5, (params.size / 2) * (0.5 + stamp.pressure));
+  const radius = dabRadius(stamp, params.size);
   ctx.save();
   ctx.globalCompositeOperation = params.erase ? 'destination-out' : 'source-over';
   ctx.globalAlpha = params.flow;
